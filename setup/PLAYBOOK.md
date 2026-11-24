@@ -48,8 +48,8 @@ Wait for 🎙 in the menu bar. Ask them to open Notes, hold **Fn**, say a senten
 Don't read their recordings or dictated text to diagnose it unless they ask you to.
 
 ## Updating
-1. If `git status` shows `dictation/names.json` changed, copy it somewhere safe first: those are their words.
-2. `git checkout dictation/names.json`, `git pull`, then put their words back on top of the new list.
+1. `git status`. Copy every file they've changed somewhere safe first (usually `dictation/names.json`: their words). If anything else is changed, ask before going on.
+2. `git checkout dictation/names.json`, `git pull --ff-only` (stop if it fails), then add their words back on top of the new list.
 3. If `requirements.txt` changed: `uv pip install --python .venv/bin/python -r requirements.txt`.
 4. `./install.sh` (this restarts it). If `packaging/launcher.c` changed, macOS forgets the permissions, so do step 4 above again.
 5. Say in plain words what's new (`git log`), and have them try one dictation.
