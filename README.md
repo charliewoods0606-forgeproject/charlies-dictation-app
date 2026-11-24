@@ -10,6 +10,50 @@ Talk instead of typing, anywhere on a Mac. Hold **Fn**, say what you want, let g
 
 Wispr Flow does this well but costs £15 a month. This does the one part Charlie used every day, and nothing else: no account, no subscription, no settings to learn.
 
+## Install it
+
+Open the **Code** tab in the Claude desktop app and paste this:
+
+```text
+Clone https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow into ~/charlies-wispr-flow and set it up for me. If GitHub needs me to sign in, walk me through it.
+```
+
+Claude does the rest, and stops when it needs you:
+
+1. **Checks your Mac** and helps install anything missing.
+2. **Installs the app** and waits while it warms up.
+3. **Tells you the two permissions to click.**
+4. **Tries it with you**, then asks for names it should know how to spell.
+
+**You need** a Mac with an Apple chip (M1 or newer) on macOS 14 or later, about 6 GB free, and the Claude app. This page is private, so you also need a free GitHub account that Charlie has invited.
+
+<details>
+<summary><b>Install it by hand instead</b></summary>
+
+Install [Ollama](https://ollama.com/download) (a free app that runs AI models on your own computer) and open it. Then, in the Terminal app, paste one line at a time and wait for each to finish:
+
+```bash
+xcode-select --install
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Close Terminal, open it again, and paste:
+
+```bash
+git clone https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow.git ~/charlies-wispr-flow
+cd ~/charlies-wispr-flow
+ollama pull qwen2.5:1.5b
+./install.sh
+```
+
+In System Settings › Privacy & Security, turn on **Local Dictation** (its name on your Mac) under **Accessibility**, and allow **Microphone** when it asks.
+
+</details>
+
+### Updating
+
+Updates don't arrive by themselves. Open that folder in the Claude app and say **"update it"**.
+
 ## How to use it
 
 | Do this | What happens |
@@ -44,50 +88,7 @@ Everything measured is in [RESULTS.md](RESULTS.md).
 
 If it mishears a name, add it to [`dictation/names.json`](dictation/names.json), or tell Claude "my Wispr Flow keeps writing X, it should be Y".
 
-## Set it up
-
-**You need:**
-- **A Mac with an Apple chip** (M1 or newer), on macOS 14 or later. Apple menu › About This Mac shows both. The hearing part is built for Apple chips and won't run on Intel Macs or Windows.
-- **About 6 GB free.** The hearing model is 2.5 GB, the tidying model 1 GB, its code 1.1 GB, and the rest is breathing room.
-- **Memory:** it uses about 2.8 GB while it runs. It was made on a 16 GB Mac.
-
-### The easy way: let Claude do it
-
-In the Claude desktop app, open **Code**, start a session in a new empty folder, and paste:
-
-```text
-Install https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow
-on this Mac. Follow "By hand" in its README, put it somewhere permanent, and
-explain each step simply. Tell me before anything I need to click.
-```
-
-Claude types the commands for you. You only do the clicks in **Permissions** below.
-
-### By hand
-
-Use the Terminal app (Cmd + Space, type "Terminal"). Paste one line at a time and wait for each to finish.
-
-```bash
-xcode-select --install
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-Those are Apple's tools and a Python installer. Then install [Ollama](https://ollama.com/download) (a free app that runs AI models on your own computer) and open it. Close Terminal, open it again, and paste:
-
-```bash
-git clone https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow.git ~/charlies-wispr-flow
-cd ~/charlies-wispr-flow
-ollama pull qwen2.5:1.5b
-./install.sh
-```
-
-Leave that folder where it is: the app runs from it. The first start downloads the hearing model, so give it a few minutes.
-
-### Permissions: your clicks
-
-In System Settings › Privacy & Security, turn on **Local Dictation** (its name on your Mac) under **Accessibility**. Allow **Microphone** when it asks. Then open Notes, hold **Fn**, say a sentence, let go.
-
-**If something's off**
+## If something's off
 
 | What happens | Do this |
 |---|---|
@@ -95,14 +96,6 @@ In System Settings › Privacy & Security, turn on **Local Dictation** (its name
 | Nothing happens on Fn | Also turn on Local Dictation under **Input Monitoring** |
 | ◌ in the menu bar | It's still warming up |
 | ⚠︎ in the menu bar | Click it: the first line says what to do |
-
-### Getting the latest version
-
-Updates don't arrive by themselves. Tell Claude "update my Wispr Flow to the latest version", or in Terminal:
-
-```bash
-cd ~/charlies-wispr-flow && git pull && ./install.sh
-```
 
 To switch it off: `./uninstall.sh`
 
