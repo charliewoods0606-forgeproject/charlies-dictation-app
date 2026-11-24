@@ -22,7 +22,7 @@ import sounddevice as sd
 import soundfile as sf
 import Quartz
 from ApplicationServices import AXIsProcessTrusted
-from AppKit import NSApplication, NSApplicationActivationPolicyAccessory, NSSound
+from AppKit import NSApplication, NSApplicationActivationPolicyAccessory, NSSound, NSWorkspace
 
 from PyObjCTools import AppHelper
 
@@ -99,6 +99,10 @@ def copy_text(text):
     pb.setString_forType_(text, clipboard.NSPasteboardTypeString)
 
 
+def wispr_running():
+    return any((a.localizedName() or "") == "Wispr Flow" for a in NSWorkspace.sharedWorkspace().runningApplications())
+
+
 class Dictation(rumps.App):
     def __init__(self):
         super().__init__("Local Dictation", title=ICON_WARM, quit_button=None)
@@ -145,6 +149,8 @@ class Dictation(rumps.App):
         self.last_text = ""
         HIST.mkdir(parents=True, exist_ok=True)
         rumps.Timer(self._refresh, 0.1).start()
+        self._pick_key(None)
+        rumps.Timer(self._pick_key, 2).start()
         threading.Thread(target=self._startup, daemon=True).start()
         if os.environ.get("LOCALDICTATION_NO_HOTKEY") != "1":
             self._install_hotkey()
@@ -194,6 +200,21 @@ class Dictation(rumps.App):
             self.recent_item.add(rumps.MenuItem(label, callback=text_cb, key=""))
         if not wavs:
             self.recent_item.add(rumps.MenuItem("Nothing yet"))
+
+    def _pick_key(self, _):
+        """Fn is Wispr's while Wispr is open; then we use Right Option instead."""
+        try:
+            want = self.cfg["hotkey"]
+            if want == "fn" and wispr_running():
+                want = "right_option"
+            new = HOTKEYS.get(want, HOTKEYS["fn"])
+            if new[0] == self.key_code or self.key_down or self.locked or self.tap_wait or self.recording:
+                return
+            self.key_code, self.key_flag, self.key_swallow, self.key_name = new
+            log.info("talk key is now %s", self.key_name)
+            self._idle_status()
+        except Exception:
+            log.exception("pick key")
 
     def _idle_status(self):
         self.recent_dirty = True
@@ -647,6 +668,14 @@ class _FakeStream:
 
 def main():
     HOME.mkdir(parents=True, exist_ok=True)
+    if os.environ.get("LOCALDICTATION_TEST") != "1":       # never two copies at once
+        import fcntl
+        global _lock
+        _lock = open(HOME / "running.lock", "w")
+        try:
+            fcntl.flock(_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
     from logging.handlers import RotatingFileHandler
     logging.basicConfig(handlers=[RotatingFileHandler(LOG, maxBytes=500_000, backupCount=1)], level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")

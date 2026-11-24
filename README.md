@@ -42,7 +42,7 @@ The menu has:
 
 ## Switching it on (your clicks)
 
-1. **Quit Wispr Flow first.** Both apps use Fn, and only one should listen at a time.
+1. **Quit Wispr Flow** to use Fn (see Which key).
 2. In Terminal, run:
    ```bash
    ~/Projects/_apps/local-dictation/install.sh
@@ -55,9 +55,9 @@ The menu has:
 
 It starts by itself every time you log in.
 
-## Testing alongside Wispr
+## Which key
 
-The talk key is set to **Right Option** for now, so Wispr can stay open on Fn. Start it by opening **Local Dictation** in your home folder's Applications folder; this doesn't make it start at login. To use Fn instead, change `right_option` to `fn` in `config.json` and reopen it (quit Wispr first).
+**Fn** when Wispr Flow is closed. If Wispr is open, Fn stays Wispr's and this uses **Right Option** instead. It switches by itself within a couple of seconds. The menu's first line says which key is live.
 
 ## Going back to Wispr
 
