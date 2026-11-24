@@ -45,6 +45,13 @@ class Parakeet:
     def __call__(self, audio: np.ndarray) -> str:
         return "".join(t for t, _, _ in self.tokens(audio)).strip()
 
+    def trim(self):
+        """Hand spare memory back to the Mac; returns MB still in use."""
+        def go():
+            self.mx.clear_cache()
+            return self.mx.get_active_memory() >> 20
+        return self.pool.submit(go).result()
+
     def warm(self):
         t = np.linspace(0, 1, SR, dtype=np.float32)
         self(0.05 * np.sin(2 * np.pi * 220 * t))
@@ -116,7 +123,9 @@ class Session:
     def _hear_loop(self):
         while True:
             with self.cond:
-                self.cond.wait_for(lambda: self.want > self.heard or self.final or self.closed)
+                self.cond.wait_for(lambda: self.want > self.heard or self.final or self.closed, timeout=1)
+                if not (self.want > self.heard or self.final or self.closed):
+                    continue
                 end, final = self.want, self.final
             if self.closed:
                 return

@@ -90,7 +90,7 @@ class Dictation(rumps.App):
             self.status_item, None,
             self.paste_last_item, self.retry_item, self.tidy_item, None,
             rumps.MenuItem("Open recordings folder", callback=lambda _: subprocess.run(["open", str(HIST)])),
-            rumps.MenuItem("Quit Local Dictation", callback=lambda _: rumps.quit_application()),
+            rumps.MenuItem("Quit Local Dictation", callback=self.on_quit),
         ]
         self.icon_state = ICON_WARM
         self.status = "Warming up…"
@@ -301,7 +301,7 @@ class Dictation(rumps.App):
             self.set_status(ICON_REC, "Listening (test)…")
             return
         try:
-            self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=1600,
+            self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=480, latency="low",
                                          callback=lambda d, f, t, s: sess.feed(d[:, 0].copy()))
             self.stream.start()
         except Exception as e:
@@ -322,14 +322,20 @@ class Dictation(rumps.App):
             self.stream.stop(); self.stream.close()
         except Exception:
             pass
+        stop_ms = (time.time() - release_t) * 1000
         sess = self.session
+        if len(sess.audio) < SR // 5:      # nothing recorded (e.g. mic permission box)
+            sess.closed = True
+            self._idle_status()
+            return
         if held < self.cfg["min_hold_s"] or other_key:
+            sess.closed = True
             self._idle_status()
             return
         self.set_status(ICON_WORK, "Writing…")
-        threading.Thread(target=self._finish, args=(sess, release_t), daemon=True).start()
+        threading.Thread(target=self._finish, args=(sess, release_t, stop_ms), daemon=True).start()
 
-    def _finish(self, sess: Session, release_t: float):
+    def _finish(self, sess: Session, release_t: float, stop_ms=0.0):
         with self.busy:
             stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
             wav = HIST / f"{stamp}.wav"
@@ -337,6 +343,7 @@ class Dictation(rumps.App):
             saved = self._save(lambda: sf.write(wav, audio, SR))   # audio first, before anything can fail
             if saved:
                 self.last_wav = wav
+            saved_ms = (time.time() - release_t) * 1000
             raw, text, ok = "", "", False
             try:
                 raw, text = sess.finish(
@@ -347,6 +354,7 @@ class Dictation(rumps.App):
                 ok = True
             except Exception:
                 log.exception("transcription failed")
+            log.info("stages ms: mic closed %.0f, audio saved %.0f, text ready %.0f", stop_ms, saved_ms, (time.time() - release_t) * 1000)
             if not ok:
                 self.last_failed = True
                 self._idle_status()
@@ -359,6 +367,7 @@ class Dictation(rumps.App):
                 self.last_failed = True
                 self._idle_status()
             self._prune()
+            log.info("speech model memory after tidying up: %d MB", self.asr.trim())
 
     def _deliver(self, text, wav, release_t, raw="", sess=None):
         self.last_failed = False
@@ -403,6 +412,10 @@ class Dictation(rumps.App):
                 f.unlink(missing_ok=True)
 
     # ----- menu actions ----------------------------------------------------
+    def on_quit(self, _):
+        tidy.unload(self.cfg["tidy_model"])
+        rumps.quit_application()
+
     def on_retry(self, _):
         wav = self.last_wav
         if not wav or not wav.exists():
@@ -468,8 +481,18 @@ class _FakeStream:
 
 def main():
     HOME.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(filename=LOG, level=logging.INFO,
+    from logging.handlers import RotatingFileHandler
+    logging.basicConfig(handlers=[RotatingFileHandler(LOG, maxBytes=500_000, backupCount=1)], level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
+    try:                                  # keep only the last 2000 speed rows
+        rows = TIMES.read_text().splitlines(True)
+        if len(rows) > 2001:
+            TIMES.write_text("".join(rows[:1] + rows[-2000:]))
+        ol = HOME / "ollama.log"
+        if ol.exists() and ol.stat().st_size > 5_000_000:
+            ol.write_text("")
+    except Exception:
+        pass
     for noisy in ("httpx", "urllib3", "huggingface_hub", "filelock"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)

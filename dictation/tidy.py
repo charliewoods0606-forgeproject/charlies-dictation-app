@@ -133,3 +133,11 @@ def is_loaded(model: str) -> bool:
         return any(m.get("name", "").split(":")[0] == model.split(":")[0] and m.get("name") in (model, model + ":latest") or m.get("model") == model for m in ps)
     except Exception:
         return False
+
+
+def unload(model: str):
+    """Free the tidy-up model's memory (used when the app quits)."""
+    try:
+        requests.post(f"{OLLAMA}/api/generate", timeout=3, json=dict(model=model, keep_alive=0))
+    except Exception:
+        pass
