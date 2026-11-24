@@ -29,6 +29,7 @@ A small dark pill at the bottom of the screen: flat dots while the mic opens, mo
 | ⚠︎ | Something needs you. Click it: the first line says what to do |
 
 The menu has:
+- **Recent dictations**: the last 20. Click one to copy it, for when a paste goes missing
 - **Paste last text again**
 - **Retry last recording**: if speech-to-text ever fails, your recording is kept so nothing is lost
 - **Tidy-up**: on/off. Off pastes exactly what was heard.

@@ -77,6 +77,24 @@ def load_config():
     return cfg
 
 
+def recent_entry(wav):
+    """(menu label, text to copy or None if it was never turned into text)"""
+    when = f"{wav.stem[9:11]}:{wav.stem[11:13]}:{wav.stem[13:15]}"
+    for ext in (".txt", ".raw.txt"):
+        f = wav.with_suffix(ext)
+        if f.exists() and f.read_text().strip():
+            t = " ".join(f.read_text().split())
+            return f"{when}  {t[:60]}{'…' if len(t) > 60 else ''}", f.read_text().strip()
+    secs = max(0, wav.stat().st_size - 44) / 2 / SR
+    return f"{when}  ⚠︎ {secs:.0f} s, not turned into text: click to retry and copy", None
+
+
+def copy_text(text):
+    pb = clipboard.NSPasteboard.generalPasteboard()
+    pb.clearContents()
+    pb.setString_forType_(text, clipboard.NSPasteboardTypeString)
+
+
 class Dictation(rumps.App):
     def __init__(self):
         super().__init__("Local Dictation", title=ICON_WARM, quit_button=None)
@@ -95,13 +113,15 @@ class Dictation(rumps.App):
         self.status_item = rumps.MenuItem("Starting…")
         self.retry_item = rumps.MenuItem("Retry last recording", callback=self.on_retry)
         self.paste_last_item = rumps.MenuItem("Paste last text again", callback=self.on_paste_last)
+        self.recent_item = rumps.MenuItem("Recent dictations (click to copy)")
+        self.recent_dirty = True
         self.tidy_item = rumps.MenuItem("Tidy-up", callback=self.on_toggle_tidy)
         self.sound_item = rumps.MenuItem("Start sound", callback=self.on_toggle_sound)
         self.sound_item.state = int(self.cfg["sound"])
         self.tidy_item.state = int(self.cfg["tidy_on"])
         self.menu = [
             self.status_item, None,
-            self.paste_last_item, self.retry_item, self.tidy_item, self.sound_item, None,
+            self.recent_item, self.paste_last_item, self.retry_item, self.tidy_item, self.sound_item, None,
             rumps.MenuItem("Open recordings folder", callback=lambda _: subprocess.run(["open", str(HIST)])),
             rumps.MenuItem("Quit Local Dictation", callback=self.on_quit),
         ]
@@ -151,10 +171,28 @@ class Dictation(rumps.App):
             self.title = self.icon_state
         if self.status_item.title != self.status:
             self.status_item.title = self.status
+        if self.recent_dirty:
+            self.recent_dirty = False
+            try:
+                self._fill_recent()
+            except Exception:
+                log.exception("recent list")
         self.retry_item.set_callback(self.on_retry if self.last_wav else None)
         self.paste_last_item.set_callback(self.on_paste_last if self.last_text else None)
 
+    def _fill_recent(self):
+        if getattr(self.recent_item, "_menu", None) is not None:
+            self.recent_item.clear()
+        wavs = sorted(HIST.glob("*.wav"), reverse=True)
+        for wav in wavs:
+            label, cb = recent_entry(wav)
+            text_cb = (lambda t: lambda _: copy_text(t))(cb) if cb else (lambda w: lambda _: self.on_retry(None, w))(wav)
+            self.recent_item.add(rumps.MenuItem(label, callback=text_cb, key=""))
+        if not wavs:
+            self.recent_item.add(rumps.MenuItem("Nothing yet"))
+
     def _idle_status(self):
+        self.recent_dirty = True
         if not self.ready:
             return
         if not self.hotkey_ok:
@@ -476,8 +514,9 @@ class Dictation(rumps.App):
         tidy.unload(self.cfg["tidy_model"])
         rumps.quit_application()
 
-    def on_retry(self, _):
-        wav = self.last_wav
+    def on_retry(self, _, wav=None):
+        older = wav is not None      # picked from the list: copy it, don't paste it
+        wav = wav or self.last_wav
         if not wav or not wav.exists():
             return
         self.set_status(ICON_WORK, "Retrying last recording…")
@@ -500,7 +539,14 @@ class Dictation(rumps.App):
                     self.last_failed = True
                     self._idle_status()
                     return
-                self._deliver(text or tidy.quick_clean(raw), wav, t0, raw, None)
+                text = text or tidy.quick_clean(raw)
+                if older:
+                    self._save(lambda: wav.with_suffix(".txt").write_text(text))
+                    AppHelper.callAfter(copy_text, text)
+                    self.last_failed = False
+                    self._idle_status()
+                else:
+                    self._deliver(text, wav, t0, raw, None)
         threading.Thread(target=run, daemon=True).start()
 
     def on_paste_last(self, _):
