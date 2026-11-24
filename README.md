@@ -22,7 +22,7 @@ A small dark pill at the bottom of the screen: flat dots while the mic opens, mo
 
 | Icon | Means |
 |---|---|
-| ◦ | Ready: hold Fn and talk |
+| 🎙 | Ready: hold Fn and talk |
 | ● | Listening |
 | ◐ | Writing |
 | ◌ | Warming up (just after login) |

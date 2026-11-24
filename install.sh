@@ -49,4 +49,4 @@ PLIST
 mkdir -p "$HOME/Library/Application Support/LocalDictation"
 launchctl bootout "gui/$(id -u)/local.charlie.dictation" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$AGENT"
-echo "Installed. Look for ◦ in the menu bar."
+echo "Installed. Look for 🎙 in the menu bar."

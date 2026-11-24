@@ -55,7 +55,7 @@ FN_FLAG = Quartz.kCGEventFlagMaskSecondaryFn
 HOTKEYS = {"fn": (63, FN_FLAG, True, "Fn"),
            "right_option": (61, 0x40, False, "Right Option")}
 
-ICON_READY = "◦"
+ICON_READY = "🎙"
 ICON_REC = "●"
 ICON_WORK = "◐"
 ICON_WARM = "◌"
