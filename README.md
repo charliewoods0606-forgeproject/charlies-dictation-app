@@ -1,88 +1,70 @@
-# Local Dictation
+# Charlie's Wispr Flow
 
-A free stand-in for Wispr Flow that runs entirely on your Mac. Hold **Fn**, talk, let go: tidied text lands wherever your cursor is. Nothing leaves the Mac.
+Talk instead of typing, anywhere on a Mac. Hold **Fn**, say what you want, let go, and tidy text lands wherever your cursor is. It's free, and your voice never leaves the computer.
 
-## What it's like
+![A rambling sentence going in, a tidy one coming out](assets/what-it-does.png)
 
-- **Speed:** on 10 recordings it had never seen, text was ready a median of **0.27 s** after letting go (slowest 0.64 s); Wispr's own log says 0.54 s for the same ones. These are replays: your real key, microphone and apps aren't timed yet. See [RESULTS.md](RESULTS.md).
-- **How it's that fast:** while you talk, it keeps re-hearing the last stretch and tidying it. Nothing appears on screen until you let go.
-- **Tidy-up:** it takes out ums, half-words, repeats and most filler "like"s, fixes punctuation, and writes numbers as digits when it's sure. "I don't know"s and changes of mind stay in. A word check undoes anything else the tidy-up model changes.
-- **Memory:** it holds about 2.8 GB all the time.
-- **Clipboard:** it borrows your clipboard and puts back whatever was on it, images too. If you copy something in the half-second after a paste, your new copy wins.
+*A made-up sentence put through the app's real tidy-up step. The pill is the app's own pop-up, enlarged.*
 
-## Hands-free
+## Why it exists
 
-Double-tap the talk key and let go: the bars turn amber and it keeps listening. Tap once to finish and paste. It stops by itself after 10 minutes.
+Wispr Flow does this well but costs £15 a month. This does the one part Charlie used every day, and nothing else: no account, no subscription, no settings to learn.
+
+## How to use it
+
+| Do this | What happens |
+|---|---|
+| **Hold Fn**, talk, let go | The text appears at your cursor |
+| **Double-tap Fn**, talk, tap once | The same, without holding the key (stops after 10 minutes) |
+| Click **🎙** in the menu bar | Your last 5 dictations, paste again, or retry |
+
+If the real Wispr Flow is open, it keeps Fn and this uses **Right Option** instead.
 
 ## The pop-up
 
-A small dark pill at the bottom of the screen: flat dots while the mic opens, moving bars once it hears you, a soft pulse while it writes. It's our own drawing, not Wispr's. Set `"popup": false` in `config.json` to hide it. **Start sound** in the menu turns the soft pop on or off (on for you now).
+![Four states: mic opening, listening, hands-free, writing](assets/pop-up.png)
 
-## Your words
+## How it works
 
-`dictation/names.json` lists words it should write (DikDikDuds, CapCut...) and what it mishears them as. Tell Claude a new one, or edit the file; no restart needed.
+![You talk, it hears, it tidies, it pastes](assets/how-it-works.png)
 
-## The menu bar
+It works on your words **while you're still talking**, so there's little left to do when you let go.
 
-| Icon | Means |
-|---|---|
-| 🎙 | Ready: hold Fn and talk |
-| ● | Listening |
-| ◐ | Writing |
-| ◌ | Warming up (just after login) |
-| ⚠︎ | Something needs you. Click it: the first line says what to do |
+The tidy-up takes out ums, repeats and most filler "like"s, and fixes punctuation. It keeps your own words, including swearing and "I don't know".
 
-The menu has:
-- **Recent dictations**: the last 5. Click one to copy it, for when a paste goes missing
-- **Paste last text again**
-- **Retry last recording**: if speech-to-text ever fails, your recording is kept so nothing is lost
-- **Tidy-up**: on/off. Off pastes exactly what was heard.
-- **Open recordings folder**: the last 20 recordings and their texts
-- **Quit**
+## Is it any good?
 
-## Switching it on (your clicks)
+- **Speed:** on 10 replayed recordings, text was ready in about **0.27 seconds**. Wispr's own log says 0.54 for the same ones.
+- **Accuracy:** the first blind test against Wispr **failed** (0 won, 5 tied, 5 lost). It was improved afterwards; the second test hasn't been done yet.
+- **Real life:** in daily use since 24 November 2026.
 
-1. **Quit Wispr Flow** to use Fn (see Which key).
-2. In Terminal, run:
-   ```bash
-   ~/Projects/_apps/local-dictation/install.sh
-   ```
-3. macOS will ask for two permissions. Both are in **System Settings › Privacy & Security**:
-   - **Accessibility**: turn on **Local Dictation**. This lets it notice Fn and paste.
-   - **Microphone**: click **Allow** the first time you hold Fn.
-   - If holding Fn does nothing even with both on, also turn on Local Dictation under **Input Monitoring**.
-4. If holding Fn opens the emoji picker or switches keyboard language: go to System Settings › Keyboard and set **"Press 🌐 key to"** to **Do Nothing**. Wispr may have done this already.
+Everything measured is in [RESULTS.md](RESULTS.md).
 
-It starts by itself every time you log in.
+## Teach it a word
 
-## Which key
+If it mishears a name, add it to [`dictation/names.json`](dictation/names.json), or tell Claude "my Wispr Flow keeps writing X, it should be Y".
 
-**Fn** when Wispr Flow is closed. If Wispr is open, Fn stays Wispr's and this uses **Right Option** instead. It switches by itself within a couple of seconds. The menu's first line says which key is live.
+## Set it up
 
-## Going back to Wispr
-
-Choose **Quit Local Dictation** from the menu and open Wispr Flow. To stop it starting at login as well:
+It was built and tested on one Apple silicon Mac with 16 GB of memory, and uses about 2.8 GB while running. You need [Ollama](https://ollama.com/download), `uv` and Apple's command line tools.
 
 ```bash
-~/Projects/_apps/local-dictation/uninstall.sh
+ollama pull qwen2.5:1.5b
+./install.sh
 ```
 
-## The blind test
+Then allow **Accessibility** and **Microphone** for "Local Dictation" in System Settings › Privacy & Security. That's the app's name on the Mac. It starts by itself at login.
 
-Open `blind-test/index.html` (double-click it in Finder). It shows 10 things you really dictated with Wispr, each tidied by both tools, labelled only "A" and "B" in random order. Pick the better one or "Same" for each, then press **Show which was which**. The new tool needs to win or tie at least 7 of the 10.
+To switch it off, run `./uninstall.sh`.
 
-These clips weren't used to tune the tool. Both tools worked from the same audio: Wispr's own saved copy.
+## What it can't do
 
-## What it uses
+- English only.
+- If your voice fades right at the end, it can miss the last word.
+- None of Wispr's extras: notes, styles, meeting recording.
 
-- **Speech to text:** Parakeet TDT 0.6B v2, running on the Mac's graphics chip (MLX)
-- **Tidy-up:** qwen2.5:1.5b in Ollama, kept loaded permanently, with a tiny keep-warm run every 4 minutes
-- **Starting point:** the tidy-up instructions come from Chase's `whisperflow-local`. The spec said to use `PinW/whisper-key-local` stock first; that wasn't done. It was never run: this is a new Mac app borrowing its hotkey-and-paste idea, because PinW's engine (faster-whisper) has no Apple graphics support.
-- **Your settings:** `~/Library/Application Support/LocalDictation/config.json`
-- **Speed log:** `timings.csv` in the same folder, one line per dictation, so you can see the real-world speed during your week
+## Where the ideas came from
 
-## Known limits
+The tidy-up instructions started from Chase AI's [whisperflow-local](https://github.com/cth9191/whisperflow-local), which is for Windows. Hearing is done by Parakeet, and tidying by qwen2.5 running in Ollama.
 
-- English only (Parakeet v2).
-- If your voice fades to almost nothing at the very end, the last word can be missed. Wispr catches some of these.
-- Wispr's other features (scratch pad, styles, dictionary, meeting notes, the Claude connection) aren't included, as agreed in [SPEC.md](SPEC.md).
+More: [how it works in detail](docs/how-it-works.md) · [the original plan](SPEC.md)
