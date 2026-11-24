@@ -46,16 +46,46 @@ If it mishears a name, add it to [`dictation/names.json`](dictation/names.json),
 
 ## Set it up
 
-It was built and tested on one Apple silicon Mac with 16 GB of memory, and uses about 2.8 GB while running. You need [Ollama](https://ollama.com/download), `uv` and Apple's command line tools.
+You don't need Claude or any coding. You need a Mac with an Apple chip (Apple menu › About This Mac should say M1 or newer) and about 5 GB of free space. It was built on one 16 GB Mac and uses about 2.8 GB of memory while it runs.
 
-```bash
-ollama pull qwen2.5:1.5b
-./install.sh
-```
+1. **Install [Ollama](https://ollama.com/download)** and open it. It runs the small AI model.
+2. **Open Terminal** (press Cmd + Space, type "Terminal") and paste these two lines, one at a time. They install Apple's tools and the Python installer. Finish the first before the second, then close Terminal and open it again.
+   ```bash
+   xcode-select --install
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+3. **Get this project and install it.** Paste these one at a time:
+   ```bash
+   git clone https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow.git ~/charlies-wispr-flow
+   cd ~/charlies-wispr-flow
+   ollama pull qwen2.5:1.5b
+   ./install.sh
+   ```
+   Leave that folder where it is: the app runs from it. The first start also downloads the hearing model, so give it a few minutes.
+4. **Say yes to the permissions.** In System Settings › Privacy & Security, turn on **Local Dictation** (its name on your Mac) under **Accessibility**. Allow **Microphone** when it asks.
+5. **Try it.** Open Notes, hold **Fn**, say a sentence, let go.
 
-Then allow **Accessibility** and **Microphone** for "Local Dictation" in System Settings › Privacy & Security. That's the app's name on the Mac. It starts by itself at login.
+**If something's off**
 
-To switch it off, run `./uninstall.sh`.
+| What happens | Do this |
+|---|---|
+| Fn opens emojis or changes keyboard | System Settings › Keyboard › "Press 🌐 key to" › **Do Nothing** |
+| Nothing happens on Fn | Also turn on Local Dictation under **Input Monitoring** |
+| ◌ in the menu bar | It's still warming up |
+| ⚠︎ in the menu bar | Click it: the first line says what to do |
+
+**Use Claude Code instead?** Open the folder in it and say: "Set this up on my Mac and tell me what I need to click."
+
+To switch it off: `./uninstall.sh`
+
+## What it's made of
+
+| Part | Its job |
+|---|---|
+| **Parakeet** | The hearing: turns your voice into words |
+| **qwen2.5** | The tidying: a small AI model, run by **Ollama** |
+| **The app itself** | Python code in [`dictation/`](dictation): the key, the pop-up, the pasting |
+| **`names.json`** | Your own words and how they get misheard |
 
 ## What it can't do
 
@@ -65,6 +95,6 @@ To switch it off, run `./uninstall.sh`.
 
 ## Where the ideas came from
 
-The tidy-up instructions started from Chase AI's [whisperflow-local](https://github.com/cth9191/whisperflow-local), which is for Windows. Hearing is done by Parakeet, and tidying by qwen2.5 running in Ollama.
+The tidy-up instructions started from Chase AI's [whisperflow-local](https://github.com/cth9191/whisperflow-local), which is for Windows.
 
 More: [how it works in detail](docs/how-it-works.md) · [the original plan](SPEC.md)
