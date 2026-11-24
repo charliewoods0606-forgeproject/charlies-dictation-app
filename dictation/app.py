@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import logging
 import os
+import queue
 import shutil
 import subprocess
 import threading
@@ -34,6 +35,7 @@ TIMES = HOME / "timings.csv"
 KEEP = 20
 
 DEFAULTS = {
+    "hotkey": "fn",              # "fn" or "right_option"
     "tidy_model": "qwen2.5:1.5b",
     "tidy_on": True,
     "tidy_timeout_s": 3.0,
@@ -43,8 +45,10 @@ DEFAULTS = {
     "keep_warm_every_s": 240,
 }
 
-FN_KEYCODE = 63
 FN_FLAG = Quartz.kCGEventFlagMaskSecondaryFn
+# name: (keycode, flag bit that is set while it's down, swallow it?, shown as)
+HOTKEYS = {"fn": (63, FN_FLAG, True, "Fn"),
+           "right_option": (61, 0x40, False, "Right Option")}
 
 ICON_READY = "◦"
 ICON_REC = "●"
@@ -72,6 +76,11 @@ class Dictation(rumps.App):
     def __init__(self):
         super().__init__("Local Dictation", title=ICON_WARM, quit_button=None)
         self.cfg = load_config()
+        self.key_code, self.key_flag, self.key_swallow, self.key_name = HOTKEYS.get(self.cfg["hotkey"], HOTKEYS["fn"])
+        self.key_down = False
+        self.hotkey_ok = os.environ.get("LOCALDICTATION_NO_HOTKEY") == "1"
+        self.jobs = queue.Queue()      # mic start/stop happen here, never in the key callback
+        threading.Thread(target=self._job_loop, daemon=True).start()
         self.status_item = rumps.MenuItem("Starting…")
         self.retry_item = rumps.MenuItem("Retry last recording", callback=self.on_retry)
         self.paste_last_item = rumps.MenuItem("Paste last text again", callback=self.on_paste_last)
@@ -135,12 +144,15 @@ class Dictation(rumps.App):
     def _idle_status(self):
         if not self.ready:
             return
+        if not self.hotkey_ok:
+            self.set_status(ICON_PROBLEM, "Needs Accessibility: System Settings › Privacy & Security")
+            return
         if self.cfg["tidy_on"] and not self.tidy_ready:
             self.set_status(ICON_WARM, "Warming up tidy-up… (dictation works, untidied)")
         elif self.last_failed:
             self.set_status(ICON_PROBLEM, "Last one failed or is incomplete: use “Retry last recording”")
         else:
-            self.set_status(ICON_READY, "Ready: hold Fn and talk")
+            self.set_status(ICON_READY, f"Ready: hold {self.key_name} and talk")
 
     # ----- models ----------------------------------------------------------
     def _startup(self):
@@ -221,6 +233,7 @@ class Dictation(rumps.App):
         src = Quartz.CFMachPortCreateRunLoopSource(None, self._tap, 0)
         Quartz.CFRunLoopAddSource(Quartz.CFRunLoopGetMain(), src, Quartz.kCFRunLoopCommonModes)
         Quartz.CGEventTapEnable(self._tap, True)
+        self.hotkey_ok = True
 
     def _retry_tap(self, timer):
         if AXIsProcessTrusted():
@@ -240,27 +253,37 @@ class Dictation(rumps.App):
             Quartz.CGEventTapEnable(self._tap, True)
             return event
         if etype == Quartz.kCGEventKeyDown:
-            if self.recording:
-                self.other_key = True      # Fn+key shortcut, not dictation
+            if self.key_down:
+                self.other_key = True      # a shortcut, not dictation
             return event
-        code = Quartz.CGEventGetIntegerValueField(event, Quartz.kCGKeyboardEventKeycode)
-        if code != FN_KEYCODE:
-            if self.recording and (Quartz.CGEventGetFlags(event) & ~FN_FLAG & 0xFFFF0000):
+        if Quartz.CGEventGetIntegerValueField(event, Quartz.kCGKeyboardEventKeycode) != self.key_code:
+            if self.key_down:
                 self.other_key = True
             return event
-        down = bool(Quartz.CGEventGetFlags(event) & FN_FLAG)
-        if down and not self.recording:
-            self._start()
-        elif not down and self.recording:
-            self._stop()
-        return None  # swallow Fn so the emoji picker / input switcher doesn't open
+        down = bool(Quartz.CGEventGetFlags(event) & self.key_flag)
+        if down and not self.key_down:
+            self.key_down, self.other_key = True, False
+            self.press_t = time.time()
+            self.jobs.put(self._start)
+        elif not down and self.key_down:
+            self.key_down = False
+            t, held, other = time.time(), time.time() - self.press_t, self.other_key
+            self.jobs.put(lambda: self._stop(t, held, other))
+        return None if self.key_swallow else event
+
+    def _job_loop(self):
+        while True:
+            job = self.jobs.get()
+            try:
+                job()
+            except Exception:
+                log.exception("key job")
 
     # ----- record ----------------------------------------------------------
     def _start(self, fake_wav=None):
         if not self.ready:
             return
-        self.recording, self.other_key = True, False
-        self.press_t = time.time()
+        self.recording = True
         asr = self.asr
         if getattr(self, "_fail_asr", False):
             self._fail_asr = False
@@ -284,20 +307,21 @@ class Dictation(rumps.App):
             self.recording = False
             self.set_status(ICON_PROBLEM, f"Microphone problem: {e}"[:80])
             return
-        self.set_status(ICON_REC, "Listening… let go of Fn to paste")
+        self.set_status(ICON_REC, f"Listening… let go of {self.key_name} to paste")
         if self.cfg["tidy_on"]:
             threading.Thread(target=tidy.warm, args=(self.cfg["tidy_model"], 5), daemon=True).start()
 
-    def _stop(self):
-        release_t = time.time()
+    def _stop(self, release_t=None, held=99.0, other_key=False):
+        if not self.recording:      # models weren't ready, or the mic failed
+            return
+        release_t = release_t or time.time()
         self.recording = False
         try:
             self.stream.stop(); self.stream.close()
         except Exception:
             pass
         sess = self.session
-        held = release_t - self.press_t
-        if held < self.cfg["min_hold_s"] or self.other_key:
+        if held < self.cfg["min_hold_s"] or other_key:
             self._idle_status()
             return
         self.set_status(ICON_WORK, "Writing…")

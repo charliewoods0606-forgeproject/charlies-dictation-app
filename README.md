@@ -41,6 +41,10 @@ The menu has:
 
 It starts by itself every time you log in.
 
+## Testing alongside Wispr
+
+The talk key is set to **Right Option** for now, so Wispr can stay open on Fn. Start it by opening **Local Dictation** in your home folder's Applications folder; this doesn't make it start at login. To use Fn instead, change `right_option` to `fn` in `config.json` and reopen it (quit Wispr first).
+
 ## Going back to Wispr
 
 Choose **Quit Local Dictation** from the menu and open Wispr Flow. To stop it starting at login as well:
