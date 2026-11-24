@@ -46,24 +46,46 @@ If it mishears a name, add it to [`dictation/names.json`](dictation/names.json),
 
 ## Set it up
 
-You don't need Claude or any coding. You need a Mac with an Apple chip (Apple menu › About This Mac should say M1 or newer) and about 6 GB of free space. It was built on one 16 GB Mac and uses about 2.8 GB of memory while it runs.
+**You need:**
+- **A Mac with an Apple chip** (M1 or newer), on macOS 14 or later. Apple menu › About This Mac shows both. The hearing part is built for Apple chips and won't run on Intel Macs or Windows.
+- **About 6 GB free.** The hearing model is 2.5 GB, the tidying model 1 GB, its code 1.1 GB, and the rest is breathing room.
+- **Memory:** it uses about 2.8 GB while it runs. It was made on a 16 GB Mac.
 
-1. **Install [Ollama](https://ollama.com/download)** and open it. It runs the small AI model.
-2. **Open Terminal** (press Cmd + Space, type "Terminal") and paste these two lines, one at a time. They install Apple's tools and the Python installer. Finish the first before the second, then close Terminal and open it again.
-   ```bash
-   xcode-select --install
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-   ```
-3. **Get this project and install it.** Paste these one at a time:
-   ```bash
-   git clone https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow.git ~/charlies-wispr-flow
-   cd ~/charlies-wispr-flow
-   ollama pull qwen2.5:1.5b
-   ./install.sh
-   ```
-   Leave that folder where it is: the app runs from it. The first start also downloads the hearing model, so give it a few minutes.
-4. **Say yes to the permissions.** In System Settings › Privacy & Security, turn on **Local Dictation** (its name on your Mac) under **Accessibility**. Allow **Microphone** when it asks.
-5. **Try it.** Open Notes, hold **Fn**, say a sentence, let go.
+### The easy way: let Claude do it
+
+In the Claude desktop app, open **Code**, start a session in a new empty folder, and paste:
+
+```text
+Install https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow
+on this Mac. Follow "By hand" in its README, put it somewhere permanent, and
+explain each step simply. Tell me before anything I need to click.
+```
+
+Claude types the commands for you. You only do the clicks in **Permissions** below.
+
+### By hand
+
+Use the Terminal app (Cmd + Space, type "Terminal"). Paste one line at a time and wait for each to finish.
+
+```bash
+xcode-select --install
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Those are Apple's tools and a Python installer. Then install [Ollama](https://ollama.com/download) (a free app that runs AI models on your own computer) and open it. Close Terminal, open it again, and paste:
+
+```bash
+git clone https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow.git ~/charlies-wispr-flow
+cd ~/charlies-wispr-flow
+ollama pull qwen2.5:1.5b
+./install.sh
+```
+
+Leave that folder where it is: the app runs from it. The first start downloads the hearing model, so give it a few minutes.
+
+### Permissions: your clicks
+
+In System Settings › Privacy & Security, turn on **Local Dictation** (its name on your Mac) under **Accessibility**. Allow **Microphone** when it asks. Then open Notes, hold **Fn**, say a sentence, let go.
 
 **If something's off**
 
@@ -74,8 +96,6 @@ You don't need Claude or any coding. You need a Mac with an Apple chip (Apple me
 | ◌ in the menu bar | It's still warming up |
 | ⚠︎ in the menu bar | Click it: the first line says what to do |
 
-**Use Claude Code instead?** Open the folder in it and say: "Set this up on my Mac and tell me what I need to click."
-
 To switch it off: `./uninstall.sh`
 
 ## What it's made of
@@ -83,7 +103,8 @@ To switch it off: `./uninstall.sh`
 | Part | Its job |
 |---|---|
 | **Parakeet** | The hearing: turns your voice into words |
-| **qwen2.5** | The tidying: a small AI model, run by **Ollama** |
+| **qwen2.5** | The tidying: a small AI model |
+| **Ollama** | The engine that runs the tidying model on your Mac, instead of on a company's computers |
 | **The app itself** | Python code in [`dictation/`](dictation): the key, the pop-up, the pasting |
 | **`names.json`** | Your own words and how they get misheard |
 
