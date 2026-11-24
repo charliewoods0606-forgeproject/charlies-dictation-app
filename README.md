@@ -36,7 +36,7 @@ The tidy-up takes out ums, repeats and most filler "like"s, and fixes punctuatio
 
 - **Speed:** on 10 replayed recordings, text was ready in about **0.27 seconds**. Wispr's own log says 0.54 for the same ones.
 - **Accuracy:** the first blind test against Wispr **failed** (0 won, 5 tied, 5 lost). It was improved afterwards; the second test hasn't been done yet.
-- **Real life:** in daily use since 24 November 2026.
+- **Real life:** in use since 24 November 2026, so only just started.
 
 Everything measured is in [RESULTS.md](RESULTS.md).
 
@@ -46,7 +46,7 @@ If it mishears a name, add it to [`dictation/names.json`](dictation/names.json),
 
 ## Set it up
 
-You don't need Claude or any coding. You need a Mac with an Apple chip (Apple menu › About This Mac should say M1 or newer) and about 5 GB of free space. It was built on one 16 GB Mac and uses about 2.8 GB of memory while it runs.
+You don't need Claude or any coding. You need a Mac with an Apple chip (Apple menu › About This Mac should say M1 or newer) and about 6 GB of free space. It was built on one 16 GB Mac and uses about 2.8 GB of memory while it runs.
 
 1. **Install [Ollama](https://ollama.com/download)** and open it. It runs the small AI model.
 2. **Open Terminal** (press Cmd + Space, type "Terminal") and paste these two lines, one at a time. They install Apple's tools and the Python installer. Finish the first before the second, then close Terminal and open it again.
