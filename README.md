@@ -12,20 +12,20 @@ Wispr Flow does this well but costs £15 a month. This does the one part Charlie
 
 ## Install it
 
-Open the **Code** tab in the Claude desktop app and paste this:
+Use whichever you have: the **Code** tab in the Claude desktop app, or **Codex**, ChatGPT's coding app. Paste this:
 
 ```text
 Clone https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow into ~/charlies-wispr-flow and set it up for me. If GitHub needs me to sign in, walk me through it.
 ```
 
-Claude does the rest, and stops when it needs you:
+It does the rest, and stops when it needs you:
 
 1. **Checks your Mac** and helps install anything missing.
 2. **Installs the app** and waits while it warms up.
 3. **Tells you the two permissions to click.**
 4. **Tries it with you**, then asks for names it should know how to spell.
 
-**You need** a Mac with an Apple chip (M1 or newer) on macOS 14 or later, about 6 GB free, and the Claude app. This page is private, so you also need a free GitHub account that Charlie has invited.
+**You need** a Mac with an Apple chip (M1 or newer) on macOS 14 or later, about 6 GB free, and either Claude or Codex. Not both. The ordinary ChatGPT chat can't install things, so use the by-hand steps there. This page is private, so you also need a free GitHub account that Charlie has invited.
 
 <details>
 <summary><b>Install it by hand instead</b></summary>
@@ -52,7 +52,7 @@ In System Settings › Privacy & Security, turn on **Local Dictation** (its name
 
 ### Updating
 
-Updates don't arrive by themselves. Open that folder in the Claude app and say **"update it"**.
+Updates don't arrive by themselves. Open that folder in Claude or Codex and say **"update it"**.
 
 ## How to use it
 
@@ -86,7 +86,7 @@ Everything measured is in [RESULTS.md](RESULTS.md).
 
 ## Teach it a word
 
-If it mishears a name, add it to [`dictation/names.json`](dictation/names.json), or tell Claude "my Wispr Flow keeps writing X, it should be Y".
+If it mishears a name, add it to [`dictation/names.json`](dictation/names.json), or tell Claude or Codex "my Wispr Flow keeps writing X, it should be Y".
 
 ## If something's off
 

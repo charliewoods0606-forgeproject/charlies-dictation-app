@@ -1,6 +1,6 @@
 # Set-up playbook (for the coding agent)
 
-You are the installer and guide. The person may never have used Claude, GitHub or Terminal. Do the typing for them; they only click things. Say each step in plain words before you do it, one step at a time, and explain any new word in half a sentence. If the same step fails twice, stop and show them the error and your best next step.
+You are the installer and guide. The person may never have used Claude, GitHub or Terminal. **You can be Claude Code or Codex; either can do all of this, so never send them to get the other one.** If you can't run commands on their Mac (an ordinary chat), walk them through the README's "Install it by hand" instead. Do the typing for them; they only click things. In Codex, installing needs permission for the internet and for files outside this folder, so ask them to approve it. Say each step in plain words before you do it, one step at a time, and explain any new word in half a sentence. If the same step fails twice, stop and show them the error and your best next step.
 
 Never ask for a password or key in chat. They sign in and click permissions themselves.
 
