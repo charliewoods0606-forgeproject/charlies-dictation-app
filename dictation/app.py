@@ -100,7 +100,9 @@ def copy_text(text):
 
 
 def wispr_running():
-    return any((a.localizedName() or "") == "Wispr Flow" for a in NSWorkspace.sharedWorkspace().runningApplications())
+    return any(a.bundleIdentifier() == "com.electron.wispr-flow" or (a.localizedName() or "") == "Wispr Flow"
+               or "Wispr%20Flow.app" in str(a.bundleURL() or "")
+               for a in NSWorkspace.sharedWorkspace().runningApplications())
 
 
 class Dictation(rumps.App):
