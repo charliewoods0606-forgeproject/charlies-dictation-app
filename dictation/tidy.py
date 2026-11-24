@@ -6,7 +6,7 @@ so small models clean the text instead of replying to it.
 import re
 import requests
 
-from . import restarts
+from . import names, restarts
 from .guard import merge
 
 OLLAMA = "http://127.0.0.1:11434"
@@ -58,8 +58,20 @@ def strip_fillers(text: str) -> str:
 
 def quick_clean(text: str) -> str:
     """Instant, rule-based fallback: drop ums/uhs and doubled words."""
-    t = restarts.clean(text)
+    t = restarts.clean(names.fix(text))
     return strip_fillers(t)
+
+
+JOINERS = "when that what and but so if because or you we they is it whether then to of where who how which".split()
+TWICE = "the a an to of and in on for with my your this we you they is it".split()
+
+
+def polish(text: str) -> str:
+    """Last pass over the joined pieces: names, doubled words and stray capitals."""
+    text = names.fix(text)
+    text = re.sub(r"\b(%s)[ \t]+\1\b" % "|".join(TWICE), r"\1", text, flags=re.I)
+    return re.sub(r"(?<=[a-z,])[ \t]+(%s)\b(?!')" % "|".join(w.capitalize() for w in JOINERS),
+                  lambda m: m.group(0).lower(), text)
 
 
 def build_messages(raw: str, before: str = ""):
@@ -99,7 +111,7 @@ def looks_wrong(raw: str, out: str) -> bool:
 
 def tidy(raw: str, model: str, before: str = "", timeout: float = 3.0) -> tuple[str, bool]:
     """Return (text, used_model). Falls back to quick_clean on any problem."""
-    raw = restarts.clean(raw.strip())
+    raw = restarts.clean(names.fix(raw.strip()))
     if not raw:
         return "", False
     try:

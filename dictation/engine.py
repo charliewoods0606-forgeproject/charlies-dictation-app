@@ -228,7 +228,7 @@ class Session:
     def finish(self, timeout: float = 0.4, asr_timeout: float = 60.0, on_raw=None):
         """Returns (raw, tidied). Blocks not tidied `timeout` s after release
         (small minimum once the speech is in) are cleaned by simple rules."""
-        from .tidy import quick_clean
+        from .tidy import polish, quick_clean
         t0 = time.time()
         with self.lock:
             n, unheard = len(self.buf), self.buf[self.want:].copy()
@@ -259,10 +259,10 @@ class Session:
         for p in (p.strip() for p in self.tidy_parts):
             if not p:
                 continue
-            brk = tidy and para >= self.PARA_WORDS
+            brk = para >= self.PARA_WORDS and tidy[-1:] in (".", "?", "!")   # never mid-sentence
             tidy = tidy + "\n\n" + p if brk else (tidy + " " + p).strip()
             para = (0 if brk else para) + len(p.split())
-        return raw, tidy
+        return raw, polish(tidy)
 
     @property
     def audio(self):

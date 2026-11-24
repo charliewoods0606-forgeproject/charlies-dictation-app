@@ -14,6 +14,10 @@ A free stand-in for Wispr Flow that runs entirely on your Mac. Hold **Fn**, talk
 
 A small dark pill at the bottom of the screen: flat dots while the mic opens, moving bars once it hears you, a soft pulse while it writes. It's our own drawing, not Wispr's. Set `"popup": false` in `config.json` to hide it. **Start sound** in the menu turns the soft pop on or off (on for you now).
 
+## Your words
+
+`dictation/names.json` lists words it should write (DikDikDuds, CapCut...) and what it mishears them as. Tell Claude a new one, or edit the file; no restart needed.
+
 ## The menu bar
 
 | Icon | Means |
