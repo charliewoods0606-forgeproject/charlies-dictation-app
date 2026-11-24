@@ -4,9 +4,10 @@ A free stand-in for Wispr Flow that runs entirely on your Mac. Hold **Fn**, talk
 
 ## What it's like
 
-- **Speed:** on 10 recordings it had never seen, text was ready a median of **0.13 s** after letting go (slowest 0.40 s); Wispr's own log says 0.42 s for the same ones. An earlier batch of 20 had two slow ones (1.3 s and 0.84 s), which led to the 0.6 s cutoff now in place. These are replays of saved recordings: your real Fn key, microphone and everyday apps aren't timed yet. See [RESULTS.md](RESULTS.md).
-- **How it's that fast:** while you're still talking, it turns each finished stretch into text and tidies it. When you let go, only the last few words are left to do. Nothing appears on screen until you let go, so you never watch it rewrite things mid-sentence.
-- **Tidy-up:** it takes out ums and repeats, fixes punctuation, writes numbers as digits when it's sure, and turns "fire emoji" into 🔥. A word check undoes anything else it changes, so it can't quietly drop or invent words. The price: it tidies less boldly than Wispr, so rambly false starts mostly stay in.
+- **Speed:** on 10 recordings it had never seen, text was ready a median of **0.27 s** after letting go (slowest 0.64 s); Wispr's own log says 0.54 s for the same ones. These are replays: your real key, microphone and apps aren't timed yet. See [RESULTS.md](RESULTS.md).
+- **How it's that fast:** while you talk, it keeps re-hearing the last stretch and tidying it. Nothing appears on screen until you let go.
+- **Tidy-up:** it takes out ums, half-words, repeats and most filler "like"s, fixes punctuation, and writes numbers as digits when it's sure. "I don't know"s and changes of mind stay in. A word check undoes anything else the tidy-up model changes.
+- **Memory:** it holds about 2.8 GB all the time.
 - **Clipboard:** it borrows your clipboard and puts back whatever was on it, images too. If you copy something in the half-second after a paste, your new copy wins.
 
 ## The menu bar

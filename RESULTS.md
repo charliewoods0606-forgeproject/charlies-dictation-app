@@ -1,5 +1,26 @@
 # Results (24 Nov 2026)
 
+## Blind tests
+
+- **Round 1: failed.** 0 won, 5 tied, 5 lost (needs 7 won or tied). Speech was cut into pieces as short as 2.5 s and misheard; false starts were left in.
+- **Round 2:** 10 new clips, ready for Charlie.
+
+## Round 2 (current version)
+
+Recent speech is heard again as a whole at each pause; rules drop half-words, immediate repeats and filler "like"; tidy-up cutoff is 0.4 s after letting go. "I don't know" is left in (Wispr keeps 87% of Charlie's).
+
+| Batch (unused when run) | Ours median | Slowest | Wispr median | Faster | Heard differently from Wispr's raw text |
+|---|---|---|---|---|---|
+| 12 clips, 0.6 s cutoff | 353 ms | 619 ms | 343 ms | 7 of 12 | 3.9% |
+| 13 clips, 0.4 s cutoff, "like" rule added | 278 ms | 553 ms | 415 ms | 11 of 13 | 4.1% |
+| **10 blind-test clips, same version** | **271 ms** | **640 ms** | **542 ms** | **10 of 10** | not checked |
+
+Round 1's version was quicker (128 ms) but misheard more. The "heard differently" figure treats Wispr's raw text as correct, which it isn't always. The "like" rule, checked on clips it wasn't tuned on: drops 77% of those Wispr dropped, and wrongly drops about 30% of the ones Wispr kept (35 of 117). An extra few words were added to the rule after that check.
+
+**Memory:** speech about 1.6 GB (2.6 GB peak in one test), tidy-up model about 1.2 GB as reported by Ollama, held all the time. Hour-idle not re-run on this version.
+
+# Round 1 (superseded)
+
 ## Speed: letting go to text ready
 
 Wispr's figures are its own logged `e2eLatency` (256 dictations: median 442 ms, 90th percentile 762 ms). It wasn't timed with an outside stopwatch, so exactly what it counts is unknown. Ours replays Wispr's saved recordings at real speed and times end-of-audio to text ready. It leaves out the microphone, Fn and the paste.

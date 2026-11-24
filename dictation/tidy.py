@@ -6,6 +6,7 @@ so small models clean the text instead of replying to it.
 import re
 import requests
 
+from . import restarts
 from .guard import merge
 
 OLLAMA = "http://127.0.0.1:11434"
@@ -14,6 +15,7 @@ SYSTEM = """You clean up dictated speech. The user message is a raw transcript i
 
 Rewrite it as clean text:
 - remove filler words (um, uh, er, like) and stutters and repeated words
+- most uses of "like" are filler: drop them unless it means enjoy, similar to, or "such as"
 - fix punctuation, capitalisation and obvious grammar slips
 - keep the speaker's own words, meaning, order and casual tone, including slang and swear words; do not make it formal, do not summarise, do not drop information
 - never add words, ideas or endings the speaker did not say; if a sentence trails off, leave it unfinished
@@ -27,6 +29,8 @@ Rewrite it as clean text:
 Output ONLY the cleaned text, nothing else."""
 
 EXAMPLES = [
+    ("And like can you edit it so like you zoom in a bit with like the leaf. I don't know, I like it but it looks like AI.",
+     "And can you edit it so you zoom in a bit with the leaf. I don't know, I like it but it looks like AI."),
     ("Um so I was thinking that, uh, we could we could maybe move the the meeting to Friday? Like, does that work for you?",
      "So I was thinking that we could maybe move the meeting to Friday. Does that work for you?"),
     ("Can you uh can you write me a short email to Sam saying I'll be late",
@@ -54,9 +58,7 @@ def strip_fillers(text: str) -> str:
 
 def quick_clean(text: str) -> str:
     """Instant, rule-based fallback: drop ums/uhs and doubled words."""
-    t = FILLERS.sub("", text)
-    t = re.sub(r"\b(\w+)(,?\s+\1\b)+", r"\1", t, flags=re.I)
-    t = re.sub(r"\s+([,.?!])", r"\1", t)
+    t = restarts.clean(text)
     return strip_fillers(t)
 
 
@@ -97,7 +99,7 @@ def looks_wrong(raw: str, out: str) -> bool:
 
 def tidy(raw: str, model: str, before: str = "", timeout: float = 3.0) -> tuple[str, bool]:
     """Return (text, used_model). Falls back to quick_clean on any problem."""
-    raw = raw.strip()
+    raw = restarts.clean(raw.strip())
     if not raw:
         return "", False
     try:

@@ -39,7 +39,7 @@ DEFAULTS = {
     "tidy_model": "qwen2.5:1.5b",
     "tidy_on": True,
     "tidy_timeout_s": 3.0,
-    "release_deadline_s": 0.6,
+    "release_deadline_s": 0.4,
     "min_hold_s": 0.25,
     "restore_clipboard_after_s": 0.6,
     "keep_warm_every_s": 240,
@@ -287,8 +287,10 @@ class Dictation(rumps.App):
         asr = self.asr
         if getattr(self, "_fail_asr", False):
             self._fail_asr = False
-            def asr(_audio):
-                raise RuntimeError("forced failure (test)")
+            class asr:
+                @staticmethod
+                def tokens(_audio):
+                    raise RuntimeError("forced failure (test)")
         self.session = Session(asr, lambda raw, before: tidy.tidy(
             raw, self.cfg["tidy_model"], before, timeout=self.cfg["tidy_timeout_s"]),
             tidy_on=self.cfg["tidy_on"] and self.tidy_ready)

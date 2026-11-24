@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from dictation.engine import Parakeet, Session, SR
 from dictation import tidy as T
 
-ap = argparse.ArgumentParser(); ap.add_argument("--n", type=int, default=10); ap.add_argument("--seed", type=int, default=2028)
+ap = argparse.ArgumentParser(); ap.add_argument("--n", type=int, default=10); ap.add_argument("--seed", type=int, default=3030)
 ap.add_argument("--model", default="qwen2.5:1.5b"); a = ap.parse_args()
 OUT = ROOT / "blind-test"; shutil.rmtree(OUT, ignore_errors=True); (OUT / "audio").mkdir(parents=True, exist_ok=True)
 

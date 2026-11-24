@@ -69,7 +69,10 @@ def _may_drop(R, i1, i2):
         w = n[i]
         if n[i:i + 2] == ["you", "know"] and i + 1 < i2 and R[i + 1].endswith(","): i += 2; continue
         if n[i:i + 2] == ["i", "mean"] and i + 1 < i2 and R[i + 1].endswith(","): i += 2; continue
-        if w == "like" and i and n[i - 1] in LIKE_KEEP and not R[i - 1].endswith((",", ".", "?")): return False
+        if w == "like":
+            before = n[i - 1] if i and not R[i - 1].endswith((",", ".", "?", "!")) else ""
+            after = n[i + 1] if i + 1 < len(n) else ""
+            if before in LIKE_KEEP or (before and after in ("this", "that", "these", "those", "him", "her", "it", "me", "you", "them", "us", "")): return False
         stutter = i + 1 < len(n) and 0 < len(w) <= 2 and w not in ("a", "i", "no", "we", "he", "it", "so", "to", "of", "in", "on", "at", "is", "my", "me", "or", "if", "up", "do", "go", "an", "as", "be", "by", "us") and n[i + 1].startswith(w) and not w.isdigit()
         rep = i + 1 < len(n) and n[i + 1] == w
         if not (w in FILL or w == "" or stutter or rep): return False
