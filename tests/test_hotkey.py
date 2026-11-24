@@ -7,7 +7,7 @@ def ev(code, flags, typ=Quartz.kCGEventFlagsChanged):
 def mk(name):
     class D: pass
     d = D(); d.key_code, d.key_flag, d.key_swallow, d.key_name = A.HOTKEYS[name]
-    d.key_down = d.other_key = False; d.press_t = 0; d.jobs = queue.Queue(); d.log = []
+    d.key_down = d.other_key = False; d.press_t = 0; d.hold_id = 0; d.ready = True; d.overlay = None; d.snd = None; d.cfg = {'sound': False}; d.jobs = queue.Queue(); d.log = []
     d._start = lambda: d.log.append("start"); d._stop = lambda t, h, o: d.log.append("cancel" if o else "stop"); d._tap = None
     def send(*a):
         r = A.Dictation._on_event(d, None, *ev(*a), None)

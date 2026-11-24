@@ -10,6 +10,10 @@ A free stand-in for Wispr Flow that runs entirely on your Mac. Hold **Fn**, talk
 - **Memory:** it holds about 2.8 GB all the time.
 - **Clipboard:** it borrows your clipboard and puts back whatever was on it, images too. If you copy something in the half-second after a paste, your new copy wins.
 
+## The pop-up
+
+A small dark pill at the bottom of the screen: flat dots while the mic opens, moving bars once it hears you, a soft pulse while it writes. It's our own drawing, not Wispr's. Set `"popup": false` in `config.json` to hide it. **Start sound** in the menu is off unless you turn it on.
+
 ## The menu bar
 
 | Icon | Means |

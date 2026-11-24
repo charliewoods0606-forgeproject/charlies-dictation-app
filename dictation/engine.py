@@ -89,6 +89,7 @@ class Session:
         self.rest = ""              # open raw text after commit_s
         self.final = False
         self.closed = False
+        self.frozen = False
         self.asr_done = threading.Event()
         self.cache: dict[str, tuple] = {}
         self.error = None
@@ -99,6 +100,8 @@ class Session:
 
     # --- audio in -------------------------------------------------------
     def feed(self, block):
+        if self.frozen:             # key is up; the recording is already being used
+            return
         with self.lock:
             self.buf = np.concatenate([self.buf, block.reshape(-1).astype(np.float32)])
             n = len(self.buf)

@@ -22,9 +22,12 @@ import sounddevice as sd
 import soundfile as sf
 import Quartz
 from ApplicationServices import AXIsProcessTrusted
-from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
+from AppKit import NSApplication, NSApplicationActivationPolicyAccessory, NSSound
+
+from PyObjCTools import AppHelper
 
 from . import clipboard, tidy
+from .overlay import Overlay
 from .engine import Parakeet, Session, SR
 
 HOME = Path.home() / "Library/Application Support/LocalDictation"
@@ -38,6 +41,8 @@ DEFAULTS = {
     "hotkey": "fn",              # "fn" or "right_option"
     "tidy_model": "qwen2.5:1.5b",
     "tidy_on": True,
+    "popup": True,
+    "sound": False,
     "tidy_timeout_s": 3.0,
     "release_deadline_s": 0.4,
     "min_hold_s": 0.25,
@@ -78,6 +83,12 @@ class Dictation(rumps.App):
         self.cfg = load_config()
         self.key_code, self.key_flag, self.key_swallow, self.key_name = HOTKEYS.get(self.cfg["hotkey"], HOTKEYS["fn"])
         self.key_down = False
+        self.rms = 0.0
+        self.snd = NSSound.soundNamed_("Pop")
+        if self.snd:
+            self.snd.setVolume_(0.25)
+        self.hold_id = 0          # so an old dictation never hides a new pill
+        self.overlay = Overlay(lambda: self.rms) if self.cfg["popup"] else None
         self.hotkey_ok = os.environ.get("LOCALDICTATION_NO_HOTKEY") == "1"
         self.jobs = queue.Queue()      # mic start/stop happen here, never in the key callback
         threading.Thread(target=self._job_loop, daemon=True).start()
@@ -85,10 +96,12 @@ class Dictation(rumps.App):
         self.retry_item = rumps.MenuItem("Retry last recording", callback=self.on_retry)
         self.paste_last_item = rumps.MenuItem("Paste last text again", callback=self.on_paste_last)
         self.tidy_item = rumps.MenuItem("Tidy-up", callback=self.on_toggle_tidy)
+        self.sound_item = rumps.MenuItem("Start sound", callback=self.on_toggle_sound)
+        self.sound_item.state = int(self.cfg["sound"])
         self.tidy_item.state = int(self.cfg["tidy_on"])
         self.menu = [
             self.status_item, None,
-            self.paste_last_item, self.retry_item, self.tidy_item, None,
+            self.paste_last_item, self.retry_item, self.tidy_item, self.sound_item, None,
             rumps.MenuItem("Open recordings folder", callback=lambda _: subprocess.run(["open", str(HIST)])),
             rumps.MenuItem("Quit Local Dictation", callback=self.on_quit),
         ]
@@ -264,6 +277,15 @@ class Dictation(rumps.App):
         if down and not self.key_down:
             self.key_down, self.other_key = True, False
             self.press_t = time.time()
+            self.hold_id += 1
+            if self.ready:
+                try:                   # looks only: never let it stop a dictation
+                    if self.overlay:
+                        self.overlay.show()
+                    if self.cfg["sound"] and self.snd:
+                        self.snd.stop(); self.snd.play()
+                except Exception:
+                    log.exception("popup")
             self.jobs.put(self._start)
         elif not down and self.key_down:
             self.key_down = False
@@ -278,6 +300,20 @@ class Dictation(rumps.App):
                 job()
             except Exception:
                 log.exception("key job")
+
+    def _pill(self, what, hold=None):
+        """Change the pill from any thread."""
+        if self.overlay and (hold is None or hold == self.hold_id):
+            AppHelper.callAfter(lambda: getattr(self.overlay, what)()
+                                if hold is None or hold == self.hold_id else None)
+
+    def _audio_in(self, sess, d):
+        x = d[:, 0].copy()
+        first = not len(sess.buf)
+        sess.feed(x)
+        self.rms = float(np.sqrt(np.mean(x * x)))
+        if first:
+            self._pill("listening", sess.hold)
 
     # ----- record ----------------------------------------------------------
     def _start(self, fake_wav=None):
@@ -295,6 +331,7 @@ class Dictation(rumps.App):
             raw, self.cfg["tidy_model"], before, timeout=self.cfg["tidy_timeout_s"]),
             tidy_on=self.cfg["tidy_on"] and self.tidy_ready)
         sess = self.session
+        sess.hold = self.hold_id
         if fake_wav is not None:   # test mode: play a file in real time instead of the mic
             self.stream = _FakeStream(fake_wav, sess.feed, self._stop)
             self.stream.start()
@@ -302,11 +339,12 @@ class Dictation(rumps.App):
             return
         try:
             self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=480, latency="low",
-                                         callback=lambda d, f, t, s: sess.feed(d[:, 0].copy()))
+                                         callback=lambda d, f, t, s: self._audio_in(sess, d))
             self.stream.start()
         except Exception as e:
             log.exception("mic")
             self.recording = False
+            self._pill("hide", sess.hold)
             self.set_status(ICON_PROBLEM, f"Microphone problem: {e}"[:80])
             return
         self.set_status(ICON_REC, f"Listening… let go of {self.key_name} to paste")
@@ -315,28 +353,38 @@ class Dictation(rumps.App):
 
     def _stop(self, release_t=None, held=99.0, other_key=False):
         if not self.recording:      # models weren't ready, or the mic failed
+            self._pill("hide")
             return
         release_t = release_t or time.time()
         self.recording = False
-        try:
-            self.stream.stop(); self.stream.close()
-        except Exception:
-            pass
+        sess, stream = self.session, self.stream
+        time.sleep(0.04)              # let the last sound he made arrive
+        sess.frozen = True
+
+        def close():                  # closing the mic takes ~150 ms: don't wait for it
+            try:
+                stream.abort() if hasattr(stream, "abort") else stream.stop()
+                stream.close()
+            except Exception:
+                log.exception("closing mic")
+        threading.Thread(target=close, daemon=True).start()
         stop_ms = (time.time() - release_t) * 1000
-        sess = self.session
         if len(sess.audio) < SR // 5:      # nothing recorded (e.g. mic permission box)
             sess.closed = True
+            self._pill("hide", sess.hold)
             self._idle_status()
             return
         if held < self.cfg["min_hold_s"] or other_key:
             sess.closed = True
+            self._pill("hide", sess.hold)
             self._idle_status()
             return
         self.set_status(ICON_WORK, "Writing…")
+        self._pill("working", sess.hold)
         threading.Thread(target=self._finish, args=(sess, release_t, stop_ms), daemon=True).start()
 
     def _finish(self, sess: Session, release_t: float, stop_ms=0.0):
-        with self.busy:
+        with self.busy, _Finally(lambda: self._pill("hide", sess.hold)):
             stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
             wav = HIST / f"{stamp}.wav"
             audio = sess.audio
@@ -347,7 +395,7 @@ class Dictation(rumps.App):
             raw, text, ok = "", "", False
             try:
                 raw, text = sess.finish(
-                    timeout=self.cfg["release_deadline_s"],
+                    timeout=self.cfg["release_deadline_s"] - (time.time() - release_t),
                     on_raw=lambda r: saved and self._save(lambda: wav.with_suffix(".raw.txt").write_text(r)))
                 if sess.asr_error and not raw:
                     raise sess.asr_error
@@ -378,6 +426,8 @@ class Dictation(rumps.App):
             else:
                 clipboard.paste_text(text, restore_after=self.cfg["restore_clipboard_after_s"])
             self.last_text = text
+        if sess is not None:
+            self._pill("hide", sess.hold)
         ms = (time.time() - release_t) * 1000
         if wav is not None:
             self._save(lambda: wav.with_suffix(".txt").write_text(text))
@@ -447,6 +497,11 @@ class Dictation(rumps.App):
         if self.last_text:
             clipboard.paste_text(self.last_text, restore_after=self.cfg["restore_clipboard_after_s"])
 
+    def on_toggle_sound(self, item):
+        self.cfg["sound"] = not self.cfg["sound"]
+        item.state = int(self.cfg["sound"])
+        CONFIG.write_text(json.dumps(self.cfg, indent=2))
+
     def on_toggle_tidy(self, item):
         self.cfg["tidy_on"] = not self.cfg["tidy_on"]
         item.state = int(self.cfg["tidy_on"])
@@ -454,6 +509,12 @@ class Dictation(rumps.App):
         if self.cfg["tidy_on"]:
             threading.Thread(target=self._ensure_tidy, daemon=True).start()
         self._idle_status()
+
+
+class _Finally:
+    def __init__(self, fn): self.fn = fn
+    def __enter__(self): return self
+    def __exit__(self, *a): self.fn()
 
 
 class _FakeStream:
