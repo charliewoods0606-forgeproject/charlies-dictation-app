@@ -264,14 +264,18 @@ class Dictation(rumps.App):
     def _on_event(self, proxy, etype, event, refcon):
         if etype in (Quartz.kCGEventTapDisabledByTimeout, Quartz.kCGEventTapDisabledByUserInput):
             Quartz.CGEventTapEnable(self._tap, True)
+            log.warning("macOS paused the key listener; turned back on")
+            flags = Quartz.CGEventSourceFlagsState(Quartz.kCGEventSourceStateHIDSystemState)
+            if self.key_down and not flags & self.key_flag:   # the release was missed
+                self._key_up()
             return event
         if etype == Quartz.kCGEventKeyDown:
-            if self.key_down:
-                self.other_key = True      # a shortcut, not dictation
+            # only a key pressed straight away means a shortcut; a stray key
+            # later on must never throw away what he said
+            if self.key_down and time.time() - self.press_t < 0.6:
+                self.other_key = True
             return event
         if Quartz.CGEventGetIntegerValueField(event, Quartz.kCGKeyboardEventKeycode) != self.key_code:
-            if self.key_down:
-                self.other_key = True
             return event
         down = bool(Quartz.CGEventGetFlags(event) & self.key_flag)
         if down and not self.key_down:
@@ -288,10 +292,13 @@ class Dictation(rumps.App):
                     log.exception("popup")
             self.jobs.put(self._start)
         elif not down and self.key_down:
-            self.key_down = False
-            t, held, other = time.time(), time.time() - self.press_t, self.other_key
-            self.jobs.put(lambda: self._stop(t, held, other))
+            self._key_up()
         return None if self.key_swallow else event
+
+    def _key_up(self):
+        self.key_down = False
+        t, held, other = time.time(), time.time() - self.press_t, self.other_key
+        self.jobs.put(lambda: self._stop(t, held, other and held < 1.0))
 
     def _job_loop(self):
         while True:
@@ -353,6 +360,7 @@ class Dictation(rumps.App):
 
     def _stop(self, release_t=None, held=99.0, other_key=False):
         if not self.recording:      # models weren't ready, or the mic failed
+            log.warning("key released but nothing was recording (held %.1f s, ready=%s)", held, self.ready)
             self._pill("hide")
             return
         release_t = release_t or time.time()
@@ -370,11 +378,13 @@ class Dictation(rumps.App):
         threading.Thread(target=close, daemon=True).start()
         stop_ms = (time.time() - release_t) * 1000
         if len(sess.audio) < SR // 5:      # nothing recorded (e.g. mic permission box)
+            log.warning("no sound recorded (held %.1f s)", held)
             sess.closed = True
             self._pill("hide", sess.hold)
             self._idle_status()
             return
         if held < self.cfg["min_hold_s"] or other_key:
+            log.info("ignored: held %.2f s, shortcut=%s", held, other_key)
             sess.closed = True
             self._pill("hide", sess.hold)
             self._idle_status()
