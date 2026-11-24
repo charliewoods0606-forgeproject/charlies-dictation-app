@@ -20,7 +20,7 @@ class PillView(NSView):
     def initWithFrame_(self, frame):
         self = objc.super(PillView, self).initWithFrame_(frame)
         if self is not None:
-            self.mode, self.levels = "open", [0.0] * BARS
+            self.mode, self.levels, self.locked = "open", [0.0] * BARS, False
         return self
 
     def isOpaque(self):
@@ -39,7 +39,7 @@ class PillView(NSView):
                 h, a = 3.0, 0.45
             else:
                 h, a = 3.0 + 15.0 * lv, 0.95
-            NSColor.colorWithWhite_alpha_(1, a).set()
+            (NSColor.colorWithSRGBRed_green_blue_alpha_(1, .72, .25, a) if self.locked else NSColor.colorWithWhite_alpha_(1, a)).set()
             NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
                 NSMakeRect(x0 + i * gap, (H - h) / 2, bw, h), bw / 2, bw / 2).fill()
 
@@ -65,6 +65,7 @@ class Overlay:
         scr = next((s for s in NSScreen.screens() if NSPointInRect(m, s.frame())), NSScreen.mainScreen())
         f = scr.visibleFrame()
         self.panel.setFrameOrigin_((f.origin.x + (f.size.width - W) / 2, f.origin.y + 14))
+        self.view.locked = False
         self.view.mode, self.view.levels, self.smooth = "open", [0.0] * BARS, 0.0
         self.panel.orderFrontRegardless()
         self._tick(True)
@@ -72,6 +73,10 @@ class Overlay:
     def listening(self):
         if self.panel.isVisible() and self.view.mode == "open":
             self.view.mode = "rec"
+
+    def lock(self):
+        """Hands-free: amber bars."""
+        self.view.locked = True
 
     def working(self):
         if self.panel.isVisible():

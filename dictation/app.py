@@ -55,6 +55,10 @@ FN_FLAG = Quartz.kCGEventFlagMaskSecondaryFn
 HOTKEYS = {"fn": (63, FN_FLAG, True, "Fn"),
            "right_option": (61, 0x40, False, "Right Option")}
 
+DOUBLE_TAP_S = 0.40
+MAX_HANDS_FREE_S = 600
+RECENT = 5
+
 ICON_READY = "🎙"
 ICON_REC = "●"
 ICON_WORK = "◐"
@@ -100,7 +104,7 @@ class Dictation(rumps.App):
         super().__init__("Local Dictation", title=ICON_WARM, quit_button=None)
         self.cfg = load_config()
         self.key_code, self.key_flag, self.key_swallow, self.key_name = HOTKEYS.get(self.cfg["hotkey"], HOTKEYS["fn"])
-        self.key_down = False
+        self.key_down = self.locked = self.tap_wait = self.skip_up = False
         self.rms = 0.0
         self.snd = NSSound.soundNamed_("Pop")
         if self.snd:
@@ -183,7 +187,7 @@ class Dictation(rumps.App):
     def _fill_recent(self):
         if getattr(self.recent_item, "_menu", None) is not None:
             self.recent_item.clear()
-        wavs = sorted(HIST.glob("*.wav"), reverse=True)
+        wavs = sorted(HIST.glob("*.wav"), reverse=True)[:RECENT]
         for wav in wavs:
             label, cb = recent_entry(wav)
             text_cb = (lambda t: lambda _: copy_text(t))(cb) if cb else (lambda w: lambda _: self.on_retry(None, w))(wav)
@@ -310,33 +314,73 @@ class Dictation(rumps.App):
         if etype == Quartz.kCGEventKeyDown:
             # only a key pressed straight away means a shortcut; a stray key
             # later on must never throw away what he said
-            if self.key_down and time.time() - self.press_t < 0.6:
+            if self.key_down and not self.locked and time.time() - self.press_t < 0.6:
                 self.other_key = True
             return event
         if Quartz.CGEventGetIntegerValueField(event, Quartz.kCGKeyboardEventKeycode) != self.key_code:
             return event
         down = bool(Quartz.CGEventGetFlags(event) & self.key_flag)
+        hide = self.key_swallow
         if down and not self.key_down:
-            self.key_down, self.other_key = True, False
-            self.press_t = time.time()
-            self.hold_id += 1
-            if self.ready:
-                try:                   # looks only: never let it stop a dictation
-                    if self.overlay:
-                        self.overlay.show()
-                    if self.cfg["sound"] and self.snd:
-                        self.snd.stop(); self.snd.play()
-                except Exception:
-                    log.exception("popup")
-            self.jobs.put(self._start)
+            self.key_down = True
+            if self.locked:                      # hands-free: this tap finishes it
+                self.locked, self.skip_up, hide = False, True, True
+                self._release(time.time(), 99.0, False)
+            elif self.tap_wait:                  # second tap: go hands-free
+                self.tap_wait, self.locked, self.skip_up, hide = False, True, True, True
+                self._pill("lock", self.hold_id)
+                hold = self.hold_id
+                self._later(MAX_HANDS_FREE_S, lambda: self._hands_free_limit(hold))
+            else:
+                self._press()
         elif not down and self.key_down:
-            self._key_up()
-        return None if self.key_swallow else event
+            if self.skip_up:                     # the other half of a hidden tap
+                self.key_down, self.skip_up, hide = False, False, True
+            else:
+                self._key_up()
+        return None if hide else event
+
+    def _press(self):
+        self.other_key = False
+        self.press_t = time.time()
+        self.hold_id += 1
+        if self.ready:
+            try:                   # looks only: never let it stop a dictation
+                if self.overlay:
+                    self.overlay.show()
+                if self.cfg["sound"] and self.snd:
+                    self.snd.stop(); self.snd.play()
+            except Exception:
+                log.exception("popup")
+        self.jobs.put(self._start)
+
+    def _release(self, t, held, other):
+        self.jobs.put(lambda: self._stop(t, held, other))
 
     def _key_up(self):
         self.key_down = False
         t, held, other = time.time(), time.time() - self.press_t, self.other_key
-        self.jobs.put(lambda: self._stop(t, held, other and held < 1.0))
+        if held < self.cfg["min_hold_s"] and not other:
+            # a quick tap: keep listening briefly in case a second one follows
+            self.tap_wait = True
+            hold = self.hold_id
+
+            def give_up():
+                if self.tap_wait and hold == self.hold_id:
+                    self.tap_wait = False
+                    self._release(t, held, False)
+            self._later(DOUBLE_TAP_S, give_up)
+            return
+        self._release(t, held, other and held < 1.0)
+
+    def _hands_free_limit(self, hold):
+        if self.locked and hold == self.hold_id:
+            log.warning("hands-free ran %d minutes: finishing it", MAX_HANDS_FREE_S // 60)
+            self.locked = False
+            self._release(time.time(), 99.0, False)
+
+    def _later(self, secs, fn):
+        AppHelper.callLater(secs, fn)
 
     def _job_loop(self):
         while True:
@@ -472,6 +516,11 @@ class Dictation(rumps.App):
             if os.environ.get("LOCALDICTATION_NO_PASTE") == "1":   # tests: never touch screen/clipboard
                 (HOME / "test-output.txt").write_text(text)
             else:
+                # a finger still on the talk key would turn Cmd+V into something else
+                end = time.time() + 0.6
+                while time.time() < end and Quartz.CGEventSourceFlagsState(
+                        Quartz.kCGEventSourceStateHIDSystemState) & self.key_flag:
+                    time.sleep(0.01)
                 clipboard.paste_text(text, restore_after=self.cfg["restore_clipboard_after_s"])
             self.last_text = text
         if sess is not None:

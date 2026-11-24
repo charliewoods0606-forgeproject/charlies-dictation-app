@@ -10,6 +10,10 @@ A free stand-in for Wispr Flow that runs entirely on your Mac. Hold **Fn**, talk
 - **Memory:** it holds about 2.8 GB all the time.
 - **Clipboard:** it borrows your clipboard and puts back whatever was on it, images too. If you copy something in the half-second after a paste, your new copy wins.
 
+## Hands-free
+
+Double-tap the talk key and let go: the bars turn amber and it keeps listening. Tap once to finish and paste. It stops by itself after 10 minutes.
+
 ## The pop-up
 
 A small dark pill at the bottom of the screen: flat dots while the mic opens, moving bars once it hears you, a soft pulse while it writes. It's our own drawing, not Wispr's. Set `"popup": false` in `config.json` to hide it. **Start sound** in the menu turns the soft pop on or off (on for you now).
@@ -29,7 +33,7 @@ A small dark pill at the bottom of the screen: flat dots while the mic opens, mo
 | ⚠︎ | Something needs you. Click it: the first line says what to do |
 
 The menu has:
-- **Recent dictations**: the last 20. Click one to copy it, for when a paste goes missing
+- **Recent dictations**: the last 5. Click one to copy it, for when a paste goes missing
 - **Paste last text again**
 - **Retry last recording**: if speech-to-text ever fails, your recording is kept so nothing is lost
 - **Tidy-up**: on/off. Off pastes exactly what was heard.

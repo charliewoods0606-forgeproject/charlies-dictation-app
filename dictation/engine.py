@@ -79,7 +79,8 @@ class Session:
 
     def __init__(self, asr, tidy_fn, tidy_on: bool = True):
         self.asr, self.tidy_fn, self.tidy_on = asr, tidy_fn, tidy_on
-        self.buf = np.zeros(0, dtype=np.float32)
+        self._arr = np.zeros(SR * 30, dtype=np.float32)   # grows by doubling, so long talks stay cheap
+        self._n = 0
         self.lock = threading.Lock()
         self.cond = threading.Condition()
         self.want = 0               # listen up to this sample
@@ -98,12 +99,22 @@ class Session:
         threading.Thread(target=self._hear_loop, daemon=True).start()
         threading.Thread(target=self._tidy_loop, daemon=True).start()
 
+    @property
+    def buf(self):
+        return self._arr[:self._n]
+
     # --- audio in -------------------------------------------------------
     def feed(self, block):
         if self.frozen:             # key is up; the recording is already being used
             return
         with self.lock:
-            self.buf = np.concatenate([self.buf, block.reshape(-1).astype(np.float32)])
+            x = block.reshape(-1)
+            if self._n + len(x) > len(self._arr):
+                big = np.zeros(max(2 * len(self._arr), self._n + len(x)), dtype=np.float32)
+                big[:self._n] = self._arr[:self._n]
+                self._arr = big
+            self._arr[self._n:self._n + len(x)] = x
+            self._n += len(x)
             n = len(self.buf)
             new = self.buf[max(self.want, 0):]
             tail = self.buf[-int(self.PAUSE_S * SR):]
