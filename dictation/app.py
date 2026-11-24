@@ -1,0 +1,454 @@
+"""Local Dictation: hold Fn, talk, let go; tidy text lands where the cursor is.
+
+Menu-bar app. Everything runs on this Mac (Parakeet for speech, a small
+Ollama model for tidy-up). See README.md.
+"""
+import csv
+import datetime as dt
+import json
+import logging
+import os
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import requests
+import rumps
+import sounddevice as sd
+import soundfile as sf
+import Quartz
+from ApplicationServices import AXIsProcessTrusted
+from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
+
+from . import clipboard, tidy
+from .engine import Parakeet, Session, SR
+
+HOME = Path.home() / "Library/Application Support/LocalDictation"
+HIST = HOME / "history"
+CONFIG = HOME / "config.json"
+LOG = HOME / "app.log"
+TIMES = HOME / "timings.csv"
+KEEP = 20
+
+DEFAULTS = {
+    "tidy_model": "qwen2.5:1.5b",
+    "tidy_on": True,
+    "tidy_timeout_s": 3.0,
+    "release_deadline_s": 0.6,
+    "min_hold_s": 0.25,
+    "restore_clipboard_after_s": 0.6,
+    "keep_warm_every_s": 240,
+}
+
+FN_KEYCODE = 63
+FN_FLAG = Quartz.kCGEventFlagMaskSecondaryFn
+
+ICON_READY = "◦"
+ICON_REC = "●"
+ICON_WORK = "◐"
+ICON_WARM = "◌"
+ICON_PROBLEM = "⚠︎"
+
+log = logging.getLogger("dictation")
+
+
+def load_config():
+    HOME.mkdir(parents=True, exist_ok=True)
+    cfg = dict(DEFAULTS)
+    if CONFIG.exists():
+        try:
+            cfg.update(json.loads(CONFIG.read_text()))
+        except Exception:
+            log.exception("bad config, using defaults")
+    else:
+        CONFIG.write_text(json.dumps(DEFAULTS, indent=2))
+    return cfg
+
+
+class Dictation(rumps.App):
+    def __init__(self):
+        super().__init__("Local Dictation", title=ICON_WARM, quit_button=None)
+        self.cfg = load_config()
+        self.status_item = rumps.MenuItem("Starting…")
+        self.retry_item = rumps.MenuItem("Retry last recording", callback=self.on_retry)
+        self.paste_last_item = rumps.MenuItem("Paste last text again", callback=self.on_paste_last)
+        self.tidy_item = rumps.MenuItem("Tidy-up", callback=self.on_toggle_tidy)
+        self.tidy_item.state = int(self.cfg["tidy_on"])
+        self.menu = [
+            self.status_item, None,
+            self.paste_last_item, self.retry_item, self.tidy_item, None,
+            rumps.MenuItem("Open recordings folder", callback=lambda _: subprocess.run(["open", str(HIST)])),
+            rumps.MenuItem("Quit Local Dictation", callback=lambda _: rumps.quit_application()),
+        ]
+        self.icon_state = ICON_WARM
+        self.status = "Warming up…"
+        self.asr: Parakeet | None = None
+        self.ready = False
+        self.tidy_ready = False
+        self.recording = False
+        self.session: Session | None = None
+        self.stream = None
+        self.press_t = 0.0
+        self.other_key = False
+        self.busy = threading.Lock()
+        self.last_wav: Path | None = None
+        self.last_failed = False
+        self.last_text = ""
+        HIST.mkdir(parents=True, exist_ok=True)
+        rumps.Timer(self._refresh, 0.1).start()
+        threading.Thread(target=self._startup, daemon=True).start()
+        if os.environ.get("LOCALDICTATION_NO_HOTKEY") != "1":
+            self._install_hotkey()
+        if os.environ.get("LOCALDICTATION_TEST") == "1":
+            rumps.Timer(self._test_poll, 0.05).start()
+
+    # ----- test hooks (only with LOCALDICTATION_TEST=1) --------------------
+    def _test_poll(self, _):
+        trig = HOME / "test-trigger.json"
+        if not trig.exists() or self.recording:
+            return
+        try:
+            cmd = json.loads(trig.read_text())
+        finally:
+            trig.unlink(missing_ok=True)
+        self._fail_asr = bool(cmd.get("fail_next_asr"))
+        if cmd.get("wav"):
+            self._start(fake_wav=cmd["wav"])
+        if cmd.get("retry"):
+            self.on_retry(None)
+
+    # ----- status / menu ---------------------------------------------------
+    def set_status(self, icon, text):
+        self.icon_state, self.status = icon, text
+
+    def _refresh(self, _):
+        if self.title != self.icon_state:
+            self.title = self.icon_state
+        if self.status_item.title != self.status:
+            self.status_item.title = self.status
+        self.retry_item.set_callback(self.on_retry if self.last_wav else None)
+        self.paste_last_item.set_callback(self.on_paste_last if self.last_text else None)
+
+    def _idle_status(self):
+        if not self.ready:
+            return
+        if self.cfg["tidy_on"] and not self.tidy_ready:
+            self.set_status(ICON_WARM, "Warming up tidy-up… (dictation works, untidied)")
+        elif self.last_failed:
+            self.set_status(ICON_PROBLEM, "Last one failed or is incomplete: use “Retry last recording”")
+        else:
+            self.set_status(ICON_READY, "Ready: hold Fn and talk")
+
+    # ----- models ----------------------------------------------------------
+    def _startup(self):
+        try:
+            self.set_status(ICON_WARM, "Warming up speech model…")
+            self.asr = Parakeet()
+            self.asr.warm()
+            self.ready = True
+        except Exception as e:
+            log.exception("speech model failed")
+            self.set_status(ICON_PROBLEM, f"Speech model failed to load: {e}"[:80])
+            return
+        self._idle_status()
+        self._ensure_tidy()
+        while True:
+            time.sleep(self.cfg["keep_warm_every_s"])
+            if not self.recording:
+                self._keep_warm()
+
+    def _ollama_up(self):
+        try:
+            return requests.get(tidy.OLLAMA + "/api/version", timeout=1).ok
+        except Exception:
+            return False
+
+    def _ensure_tidy(self):
+        if not self.cfg["tidy_on"]:
+            return
+        if not self._ollama_up():
+            exe = shutil.which("ollama") or "/opt/homebrew/bin/ollama"
+            try:
+                subprocess.Popen([exe, "serve"], stdout=open(HOME / "ollama.log", "a"),
+                                 stderr=subprocess.STDOUT, start_new_session=True)
+            except Exception:
+                log.exception("could not start ollama")
+            for _ in range(40):
+                if self._ollama_up():
+                    break
+                time.sleep(0.5)
+        if not tidy.is_loaded(self.cfg["tidy_model"]):
+            self.tidy_ready = False
+            self._idle_status()
+            self.tidy_ready = tidy.warm(self.cfg["tidy_model"])
+        else:
+            self.tidy_ready = True
+        if not self.tidy_ready:
+            self.set_status(ICON_PROBLEM, "Tidy-up model not running (pasting untidied text)")
+        else:
+            self._idle_status()
+
+    def _keep_warm(self):
+        """Tiny runs so nothing is paged out after an hour idle."""
+        try:
+            self._ensure_tidy()
+            if self.cfg["tidy_on"] and self.tidy_ready:
+                tidy.warm(self.cfg["tidy_model"], timeout=10)
+            if self.busy.acquire(blocking=False):
+                try:
+                    self.asr.warm()
+                finally:
+                    self.busy.release()
+        except Exception:
+            log.exception("keep warm")
+
+    # ----- hotkey ----------------------------------------------------------
+    def _install_hotkey(self):
+        mask = Quartz.CGEventMaskBit(Quartz.kCGEventFlagsChanged) | Quartz.CGEventMaskBit(Quartz.kCGEventKeyDown)
+        self._tap = Quartz.CGEventTapCreate(
+            Quartz.kCGSessionEventTap, Quartz.kCGHeadInsertEventTap,
+            Quartz.kCGEventTapOptionDefault, mask, self._on_event, None)
+        if self._tap is None:
+            log.error("event tap failed: Accessibility not granted")
+            self.set_status(ICON_PROBLEM, "Needs Accessibility: System Settings › Privacy & Security")
+            self._ask_accessibility()
+            # try again every few seconds until he flips the switch
+            rumps.Timer(self._retry_tap, 3).start()
+            return
+        src = Quartz.CFMachPortCreateRunLoopSource(None, self._tap, 0)
+        Quartz.CFRunLoopAddSource(Quartz.CFRunLoopGetMain(), src, Quartz.kCFRunLoopCommonModes)
+        Quartz.CGEventTapEnable(self._tap, True)
+
+    def _retry_tap(self, timer):
+        if AXIsProcessTrusted():
+            timer.stop()
+            self._install_hotkey()
+            self._idle_status()
+
+    def _ask_accessibility(self):
+        try:
+            from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
+            AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
+        except Exception:
+            pass
+
+    def _on_event(self, proxy, etype, event, refcon):
+        if etype in (Quartz.kCGEventTapDisabledByTimeout, Quartz.kCGEventTapDisabledByUserInput):
+            Quartz.CGEventTapEnable(self._tap, True)
+            return event
+        if etype == Quartz.kCGEventKeyDown:
+            if self.recording:
+                self.other_key = True      # Fn+key shortcut, not dictation
+            return event
+        code = Quartz.CGEventGetIntegerValueField(event, Quartz.kCGKeyboardEventKeycode)
+        if code != FN_KEYCODE:
+            if self.recording and (Quartz.CGEventGetFlags(event) & ~FN_FLAG & 0xFFFF0000):
+                self.other_key = True
+            return event
+        down = bool(Quartz.CGEventGetFlags(event) & FN_FLAG)
+        if down and not self.recording:
+            self._start()
+        elif not down and self.recording:
+            self._stop()
+        return None  # swallow Fn so the emoji picker / input switcher doesn't open
+
+    # ----- record ----------------------------------------------------------
+    def _start(self, fake_wav=None):
+        if not self.ready:
+            return
+        self.recording, self.other_key = True, False
+        self.press_t = time.time()
+        asr = self.asr
+        if getattr(self, "_fail_asr", False):
+            self._fail_asr = False
+            def asr(_audio):
+                raise RuntimeError("forced failure (test)")
+        self.session = Session(asr, lambda raw, before: tidy.tidy(
+            raw, self.cfg["tidy_model"], before, timeout=self.cfg["tidy_timeout_s"]),
+            tidy_on=self.cfg["tidy_on"] and self.tidy_ready)
+        sess = self.session
+        if fake_wav is not None:   # test mode: play a file in real time instead of the mic
+            self.stream = _FakeStream(fake_wav, sess.feed, self._stop)
+            self.stream.start()
+            self.set_status(ICON_REC, "Listening (test)…")
+            return
+        try:
+            self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=1600,
+                                         callback=lambda d, f, t, s: sess.feed(d[:, 0].copy()))
+            self.stream.start()
+        except Exception as e:
+            log.exception("mic")
+            self.recording = False
+            self.set_status(ICON_PROBLEM, f"Microphone problem: {e}"[:80])
+            return
+        self.set_status(ICON_REC, "Listening… let go of Fn to paste")
+        if self.cfg["tidy_on"]:
+            threading.Thread(target=tidy.warm, args=(self.cfg["tidy_model"], 5), daemon=True).start()
+
+    def _stop(self):
+        release_t = time.time()
+        self.recording = False
+        try:
+            self.stream.stop(); self.stream.close()
+        except Exception:
+            pass
+        sess = self.session
+        held = release_t - self.press_t
+        if held < self.cfg["min_hold_s"] or self.other_key:
+            self._idle_status()
+            return
+        self.set_status(ICON_WORK, "Writing…")
+        threading.Thread(target=self._finish, args=(sess, release_t), daemon=True).start()
+
+    def _finish(self, sess: Session, release_t: float):
+        with self.busy:
+            stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+            wav = HIST / f"{stamp}.wav"
+            audio = sess.audio
+            saved = self._save(lambda: sf.write(wav, audio, SR))   # audio first, before anything can fail
+            if saved:
+                self.last_wav = wav
+            raw, text, ok = "", "", False
+            try:
+                raw, text = sess.finish(
+                    timeout=self.cfg["release_deadline_s"],
+                    on_raw=lambda r: saved and self._save(lambda: wav.with_suffix(".raw.txt").write_text(r)))
+                if sess.asr_error and not raw:
+                    raise sess.asr_error
+                ok = True
+            except Exception:
+                log.exception("transcription failed")
+            if not ok:
+                self.last_failed = True
+                self._idle_status()
+                return
+            if not text:
+                text = tidy.quick_clean(raw)
+            self._deliver(text, wav if saved else None, release_t, raw, sess)
+            if sess.asr_error:      # some of it is missing: say so, offer retry
+                log.error("part of the recording failed: %r", sess.asr_error)
+                self.last_failed = True
+                self._idle_status()
+            self._prune()
+
+    def _deliver(self, text, wav, release_t, raw="", sess=None):
+        self.last_failed = False
+        if text:
+            text = text.strip() + " "
+            if os.environ.get("LOCALDICTATION_NO_PASTE") == "1":   # tests: never touch screen/clipboard
+                (HOME / "test-output.txt").write_text(text)
+            else:
+                clipboard.paste_text(text, restore_after=self.cfg["restore_clipboard_after_s"])
+            self.last_text = text
+        ms = (time.time() - release_t) * 1000
+        if wav is not None:
+            self._save(lambda: wav.with_suffix(".txt").write_text(text))
+        try:
+            new = not TIMES.exists()
+            with open(TIMES, "a", newline="") as f:
+                w = csv.writer(f)
+                if new:
+                    w.writerow(["when", "audio_s", "letgo_to_paste_ms", "words", "tidy_model_used"])
+                w.writerow([dt.datetime.now().isoformat(timespec="seconds"),
+                            round(len(sess.audio) / SR, 1) if sess else "",
+                            round(ms), len(text.split()),
+                            f"{sum(sess.used_model)}/{len(sess.used_model)}" if sess else "retry"])
+        except Exception:
+            pass
+        log.info("pasted %d words in %.0f ms", len(text.split()), ms)
+        self._idle_status()
+
+    def _save(self, fn):
+        try:
+            fn()
+            return True
+        except Exception as e:
+            log.exception("disk")
+            self.set_status(ICON_PROBLEM, f"Can't save recordings to disk: {e}"[:80])
+            return False
+
+    def _prune(self):
+        wavs = sorted(HIST.glob("*.wav"))
+        for old in wavs[:-KEEP]:
+            for f in HIST.glob(old.stem + ".*"):
+                f.unlink(missing_ok=True)
+
+    # ----- menu actions ----------------------------------------------------
+    def on_retry(self, _):
+        wav = self.last_wav
+        if not wav or not wav.exists():
+            return
+        self.set_status(ICON_WORK, "Retrying last recording…")
+
+        def run():
+            with self.busy:
+                t0 = time.time()
+                try:
+                    audio, _ = sf.read(wav, dtype="float32")
+                    sess = Session(self.asr, lambda raw, before: tidy.tidy(raw, self.cfg["tidy_model"], before),
+                                   tidy_on=self.cfg["tidy_on"])
+                    for i in range(0, len(audio), SR * 2):
+                        sess.feed(audio[i:i + SR * 2])
+                    raw, text = sess.finish(timeout=60)
+                    if not raw or sess.asr_error:
+                        raise RuntimeError(sess.asr_error or "no speech found")
+                    wav.with_suffix(".raw.txt").write_text(raw)
+                except Exception:
+                    log.exception("retry failed")
+                    self.last_failed = True
+                    self._idle_status()
+                    return
+                self._deliver(text or tidy.quick_clean(raw), wav, t0, raw, None)
+        threading.Thread(target=run, daemon=True).start()
+
+    def on_paste_last(self, _):
+        if self.last_text:
+            clipboard.paste_text(self.last_text, restore_after=self.cfg["restore_clipboard_after_s"])
+
+    def on_toggle_tidy(self, item):
+        self.cfg["tidy_on"] = not self.cfg["tidy_on"]
+        item.state = int(self.cfg["tidy_on"])
+        CONFIG.write_text(json.dumps(self.cfg, indent=2))
+        if self.cfg["tidy_on"]:
+            threading.Thread(target=self._ensure_tidy, daemon=True).start()
+        self._idle_status()
+
+
+class _FakeStream:
+    def __init__(self, wav, feed, on_end):
+        self.audio, _ = sf.read(wav, dtype="float32")
+        self.feed, self.on_end, self.stopped = feed, on_end, False
+
+    def start(self):
+        def run():
+            for i in range(0, len(self.audio), 1600):
+                if self.stopped:
+                    return
+                self.feed(self.audio[i:i + 1600])
+                time.sleep(0.1)
+            Quartz.CFRunLoopPerformBlock(Quartz.CFRunLoopGetMain(), Quartz.kCFRunLoopCommonModes, lambda: self.on_end())
+            Quartz.CFRunLoopWakeUp(Quartz.CFRunLoopGetMain())
+        threading.Thread(target=run, daemon=True).start()
+
+    def stop(self):
+        self.stopped = True
+
+    def close(self):
+        pass
+
+
+def main():
+    HOME.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=LOG, level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    for noisy in ("httpx", "urllib3", "huggingface_hub", "filelock"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)
+    Dictation().run()
+
+
+if __name__ == "__main__":
+    main()

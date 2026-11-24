@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blind test: which text is better?</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1c1b19; --mute:#6b6863; --line:#e3e0da; --pick:#1f5eff; --pickbg:#eaf0ff; --ok:#137a3a; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151514; --card:#1f1f1d; --ink:#edebe6; --mute:#a09c95; --line:#34332f; --pick:#7ea2ff; --pickbg:#22293d; --ok:#5cc985; --bad:#ff8a80; } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:26px; margin:0 0 6px; letter-spacing:-.01em }
+  .lede { color:var(--mute); margin:0 0 28px; max-width:62ch }
+  .bar { position:sticky; top:0; background:var(--bg); padding:10px 0; z-index:2; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); margin-bottom:22px; font-size:14px; color:var(--mute) }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin:0 0 18px; }
+  .head { display:flex; gap:12px; align-items:center; margin-bottom:14px; }
+  .num { font-weight:600 }
+  .dur { color:var(--mute); font-size:14px }
+  audio { height:32px; margin-left:auto }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:14px }
+  @media (max-width:700px) { .pair { grid-template-columns:1fr } audio { width:100% } .head { flex-wrap:wrap } }
+  .txt { border:1px solid var(--line); border-radius:10px; padding:14px; white-space:pre-wrap; font-size:15px }
+  .lab { font-size:12px; font-weight:700; letter-spacing:.06em; color:var(--mute); margin-bottom:6px; display:flex; justify-content:space-between }
+  .who { font-weight:600; letter-spacing:0; }
+  .who.ours { color:var(--ok) } .who.wispr { color:var(--mute) }
+  .choices { display:flex; gap:8px; margin-top:14px }
+  button { font:inherit; font-size:15px; padding:8px 14px; border-radius:9px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer }
+  button:hover { border-color:var(--pick) }
+  button.on { background:var(--pickbg); border-color:var(--pick); color:var(--pick); font-weight:600 }
+  .reveal { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin-top:26px }
+  .big { font-size:22px; font-weight:650; margin:0 0 6px }
+  .pass { color:var(--ok) } .fail { color:var(--bad) }
+  #revealBtn[disabled] { opacity:.45; cursor:not-allowed }
+</style>
+</head>
+<body>
+<main>
+  <h1>Which text is better?</h1>
+  <p class="lede">These are 10 things you really dictated with Wispr Flow. Each one has two tidied versions, A and B: one from Wispr, one from the new free tool, in random order. Play the clip if you want to hear what you actually said. Pick the one you'd rather have pasted, or “Same” if you don't mind. Only the words count here; speed was measured separately.</p>
+  <div class="bar"><span id="progress"></span><button id="reset">Start again</button></div>
+  <div id="list"></div>
+  <div class="reveal">
+    <button id="revealBtn">Show which was which</button>
+    <div id="result"></div>
+  </div>
+</main>
+<script>
+const ITEMS = __ITEMS__;
+const KEY = JSON.parse(atob("__KEY__"));   // who wrote A, per clip
+const store = "blindtest-" + ITEMS.length + "-" + ITEMS[0].A.length;
+let picks = JSON.parse(localStorage.getItem(store) || "{}");
+let shown = false;
+
+function render() {
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  ITEMS.forEach((it, i) => {
+    const c = document.createElement("div"); c.className = "card";
+    const whoA = KEY[i], whoB = whoA === "ours" ? "wispr" : "ours";
+    const name = w => w === "ours" ? "New tool" : "Wispr Flow";
+    c.innerHTML = `
+      <div class="head"><span class="num">${it.n} of ${ITEMS.length}</span><span class="dur">${it.dur} s</span>
+        <audio controls preload="none" src="${it.audio}"></audio></div>
+      <div class="pair">
+        <div><div class="lab"><span>A</span>${shown ? `<span class="who ${whoA}">${name(whoA)}</span>` : ""}</div><div class="txt"></div></div>
+        <div><div class="lab"><span>B</span>${shown ? `<span class="who ${whoB}">${name(whoB)}</span>` : ""}</div><div class="txt"></div></div>
+      </div>
+      <div class="choices"></div>`;
+    const t = c.querySelectorAll(".txt"); t[0].textContent = it.A; t[1].textContent = it.B;
+    const ch = c.querySelector(".choices");
+    [["A","A is better"],["same","Same"],["B","B is better"]].forEach(([v,l]) => {
+      const b = document.createElement("button"); b.textContent = l;
+      if (picks[i] === v) b.className = "on";
+      b.onclick = () => { picks[i] = v; localStorage.setItem(store, JSON.stringify(picks)); render(); };
+      ch.appendChild(b);
+    });
+    list.appendChild(c);
+  });
+  const n = Object.keys(picks).length;
+  document.getElementById("progress").textContent = `${n} of ${ITEMS.length} picked`;
+  const rb = document.getElementById("revealBtn");
+  rb.disabled = n < ITEMS.length;
+  rb.textContent = n < ITEMS.length ? `Show which was which (pick all ${ITEMS.length} first)` : "Show which was which";
+}
+
+document.getElementById("revealBtn").onclick = () => {
+  shown = true; render();
+  let win = 0, tie = 0, lose = 0;
+  ITEMS.forEach((_, i) => {
+    const p = picks[i];
+    if (p === "same") tie++;
+    else if ((p === "A") === (KEY[i] === "ours")) win++;
+    else lose++;
+  });
+  const ok = win + tie >= 7;
+  document.getElementById("result").innerHTML = `
+    <p class="big ${ok ? "pass" : "fail"}">New tool won ${win}, tied ${tie}, lost ${lose}: ${ok ? "passes" : "doesn't pass yet"} (needs 7 of 10 won or tied).</p>
+    <p class="lede" style="margin:0">Each clip now shows which tool wrote A and B. Tell Claude the result line above, plus anything you noticed.</p>`;
+};
+document.getElementById("reset").onclick = () => { if (confirm("Clear your picks and start again?")) { picks = {}; shown = false; localStorage.removeItem(store); document.getElementById("result").innerHTML = ""; render(); } };
+render();
+</script>
+</body>
+</html>
