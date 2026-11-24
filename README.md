@@ -96,6 +96,14 @@ In System Settings › Privacy & Security, turn on **Local Dictation** (its name
 | ◌ in the menu bar | It's still warming up |
 | ⚠︎ in the menu bar | Click it: the first line says what to do |
 
+### Getting the latest version
+
+Updates don't arrive by themselves. Tell Claude "update my Wispr Flow to the latest version", or in Terminal:
+
+```bash
+cd ~/charlies-wispr-flow && git pull && ./install.sh
+```
+
 To switch it off: `./uninstall.sh`
 
 ## What it's made of
