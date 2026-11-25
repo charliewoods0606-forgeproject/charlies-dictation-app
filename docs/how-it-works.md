@@ -88,3 +88,5 @@ These clips weren't used to tune the tool. Both tools worked from the same audio
 - English only (Parakeet v2).
 - If your voice fades to almost nothing at the very end, the last word can be missed. Wispr catches some of these.
 - Wispr's other features (scratch pad, styles, dictionary, meeting notes, the Claude connection) aren't included, as agreed in [SPEC.md](../SPEC.md).
+
+How it got made and what to reuse: [how it was made](how-it-was-made.md).

@@ -1,9 +1,21 @@
-# Results (24 Nov 2026)
+# Results (24-25 Nov 2026)
+
+## Real use (24 Nov 20:15 to 25 Nov 03:01, Fn, live microphone)
+
+112 logged dictations: letting go to paste, median **0.42 s**, 9 in 10 under 0.71 s, slowest 1.19 s.
+
+| Length | Count | Median | Slowest |
+|---|---|---|---|
+| under 15 s | 27 | 0.31 s | 0.85 s |
+| 15 to 60 s | 43 | 0.48 s | 1.19 s |
+| over 60 s | 41 | 0.49 s | 0.79 s |
+
+One more, 18 minutes long (2,279 words), pasted in 0.52 s. That is past the 10-minute hands-free limit, which never fired in the log; cause unknown (the key held down or a missed release would also explain it). No errors or warnings logged on 25 Nov. Charlie confirmed Fn pastes without opening the emoji picker. Not a side-by-side with Wispr. Still untested: the switch to Right Option with the real Wispr open, Ollama restarting mid-use, a full disk.
 
 ## Blind tests
 
 - **Round 1: failed.** 0 won, 5 tied, 5 lost (needs 7 won or tied). Speech was cut into pieces as short as 2.5 s and misheard; false starts were left in.
-- **Round 2:** 10 new clips, ready for Charlie.
+- **Round 2:** 10 new clips, made but never judged; Charlie moved on to real use.
 
 ## Round 2 (current version)
 
@@ -55,4 +67,4 @@ Across the 20-clip batch, comparing tidied text with the raw speech text: one di
 | Image on clipboard survives | Pass (private clipboard) |
 | Word check | 16 of 16 cases |
 | Ollama restart / model dropped mid-use; full disk | **Not tested** (code exists; a dropped model is noticed within 4 minutes) |
-| Real Fn, real microphone, paste into everyday apps | **Not tested**: needs permissions |
+| Real Fn, real microphone, paste into everyday apps | In daily use since 24 Nov; Charlie confirmed Fn 25 Nov |
