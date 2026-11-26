@@ -59,7 +59,7 @@ Updates don't arrive by themselves. Open that folder in Claude or Codex and say 
 | Do this | What happens |
 |---|---|
 | **Hold Fn**, talk, let go | The text appears at your cursor |
-| **Double-tap Fn**, talk, tap once | The same, without holding the key (stops after 10 minutes) |
+| **Double-tap Fn**, talk, tap once | The same, without holding the key (stops after 30 minutes) |
 | Click **🎙** in the menu bar | Your last 5 dictations, paste again, or retry |
 
 If the real Wispr Flow is open, it keeps Fn and this uses **Right Option** instead.

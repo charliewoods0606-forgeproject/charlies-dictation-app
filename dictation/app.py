@@ -56,7 +56,7 @@ HOTKEYS = {"fn": (63, FN_FLAG, True, "Fn"),
            "right_option": (61, 0x40, False, "Right Option")}
 
 DOUBLE_TAP_S = 0.40
-MAX_HANDS_FREE_S = 600
+MAX_HANDS_FREE_S = 1800
 RECENT = 5
 
 ICON_READY = "🎙"

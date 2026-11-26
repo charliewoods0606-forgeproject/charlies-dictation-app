@@ -10,7 +10,7 @@
 | 15 to 60 s | 43 | 0.48 s | 1.19 s |
 | over 60 s | 41 | 0.49 s | 0.79 s |
 
-One more, 18 minutes long (2,279 words), pasted in 0.52 s. That is past the 10-minute hands-free limit, which never fired in the log; cause unknown (the key held down or a missed release would also explain it). No errors or warnings logged on 25 Nov. Charlie confirmed Fn pastes without opening the emoji picker. Not a side-by-side with Wispr. Still untested: the switch to Right Option with the real Wispr open, Ollama restarting mid-use, a full disk.
+One more, 18 minutes long (2,279 words), pasted in 0.52 s. The 10-minute hands-free limit of the time never fired in the log (raised to 30 minutes on 26 Nov); cause unknown (the key held down or a missed release would also explain it). No errors or warnings logged on 25 Nov. Charlie confirmed Fn pastes without opening the emoji picker. Not a side-by-side with Wispr. Still untested: the switch to Right Option with the real Wispr open, Ollama restarting mid-use, a full disk.
 
 ## Blind tests
 

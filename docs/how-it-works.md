@@ -14,7 +14,7 @@ A free stand-in for Wispr Flow that runs entirely on your Mac. Hold **Fn**, talk
 
 ## Hands-free
 
-Double-tap the talk key and let go: the bars turn amber and it keeps listening. Tap once to finish and paste. It stops by itself after 10 minutes.
+Double-tap the talk key and let go: the bars turn amber and it keeps listening. Tap once to finish and paste. It stops by itself after 30 minutes.
 
 ## The pop-up
 
