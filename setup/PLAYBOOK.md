@@ -28,6 +28,7 @@ If uv was only just installed, put `~/.local/bin` on `PATH` for the next step.
 One at a time, waiting after each. In System Settings › Privacy & Security:
 1. **Accessibility** → turn on **Local Dictation** (so it can notice Fn and paste).
 2. **Microphone** → Allow, the first time they hold Fn.
+3. System Settings › Keyboard › **"Press 🌐 key to"** → **Do Nothing**. Otherwise double-tapping Fn opens the emoji box and the text lands in it. They pick it there themselves: writing the setting with `defaults` saves it but the Mac ignores it until they log out. Emojis stay on Ctrl + Cmd + Space.
 
 If they use the real Wispr Flow: while it's open it keeps Fn, and this uses Right Option.
 
@@ -40,7 +41,7 @@ Wait for 🎙 in the menu bar. Ask them to open Notes, hold **Fn**, say a senten
 ## If something's off
 | What they see | Do |
 |---|---|
-| Fn opens emojis or switches keyboard | They set System Settings › Keyboard › "Press 🌐 key to" to Do Nothing |
+| Fn opens emojis or switches keyboard, or the text lands in the emoji box | Step 4.3 above |
 | Nothing on Fn | Also turn on Local Dictation under Input Monitoring |
 | ⚠︎ | Click it: the first line says what to do. Then read `app.log` |
 | Nothing in the menu bar | `launchctl print gui/$(id -u)/local.charlie.dictation`; run `./install.sh` again |

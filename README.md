@@ -92,7 +92,7 @@ If it mishears a name, add it to [`dictation/names.json`](dictation/names.json),
 
 | What happens | Do this |
 |---|---|
-| Fn opens emojis or changes keyboard | System Settings › Keyboard › "Press 🌐 key to" › **Do Nothing** |
+| Fn opens emojis, or text lands in the emoji box | System Settings › Keyboard › "Press 🌐 key to" › **Do Nothing** |
 | Nothing happens on Fn | Also turn on Local Dictation under **Input Monitoring** |
 | ◌ in the menu bar | It's still warming up |
 | ⚠︎ in the menu bar | Click it: the first line says what to do |

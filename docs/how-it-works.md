@@ -53,7 +53,7 @@ The menu has:
    - **Accessibility**: turn on **Local Dictation**. This lets it notice Fn and paste.
    - **Microphone**: click **Allow** the first time you hold Fn.
    - If holding Fn does nothing even with both on, also turn on Local Dictation under **Input Monitoring**.
-4. If holding Fn opens the emoji picker or switches keyboard language: go to System Settings › Keyboard and set **"Press 🌐 key to"** to **Do Nothing**. Wispr may have done this already.
+4. Go to System Settings › Keyboard and set **"Press 🌐 key to"** to **Do Nothing**, or double-tapping Fn opens the emoji box and your text lands in it. Emojis are still on Ctrl + Cmd + Space.
 
 It starts by itself every time you log in.
 
