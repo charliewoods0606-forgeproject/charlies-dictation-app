@@ -1,4 +1,4 @@
-# Charlie's Wispr Flow: for the coding agent
+# Charlie's dictation app: for the coding agent
 
 A Mac dictation app ("Local Dictation" on the Mac). What it is: `README.md`. How it works: `docs/how-it-works.md`.
 

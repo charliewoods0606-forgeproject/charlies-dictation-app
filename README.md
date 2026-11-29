@@ -1,4 +1,4 @@
-# Charlie's Wispr Flow
+# Charlie's dictation app
 
 Talk instead of typing, anywhere on a Mac. Hold **Fn**, say what you want, let go, and tidy text lands wherever your cursor is. It's free, and your voice never leaves the computer.
 
@@ -15,7 +15,7 @@ Wispr Flow does this well but costs £15 a month. This does the one part Charlie
 Use whichever you have: the **Code** tab in the Claude desktop app, or **Codex**, ChatGPT's coding app. Paste this:
 
 ```text
-Clone https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow into ~/charlies-wispr-flow and set it up for me. If GitHub needs me to sign in, walk me through it.
+Clone https://github.com/charliewoods0606-forgeproject/charlies-dictation-app into ~/charlies-dictation-app and set it up for me. If GitHub needs me to sign in, walk me through it.
 ```
 
 It does the rest, and stops when it needs you:
@@ -25,7 +25,7 @@ It does the rest, and stops when it needs you:
 3. **Tells you the two permissions to click.**
 4. **Tries it with you**, then asks for names it should know how to spell.
 
-**You need** a Mac with an Apple chip (M1 or newer) on macOS 14 or later, about 6 GB free, and either Claude or Codex. Not both. The ordinary ChatGPT chat can't install things, so use the by-hand steps there. This page is private, so you also need a free GitHub account that Charlie has invited.
+**You need** a Mac with an Apple chip (M1 or newer) on macOS 14 or later, about 6 GB free, and either Claude or Codex. Not both. The ordinary ChatGPT chat can't install things, so use the by-hand steps there. No GitHub account needed.
 
 <details>
 <summary><b>Install it by hand instead</b></summary>
@@ -40,8 +40,8 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 Close Terminal, open it again, and paste:
 
 ```bash
-git clone https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow.git ~/charlies-wispr-flow
-cd ~/charlies-wispr-flow
+git clone https://github.com/charliewoods0606-forgeproject/charlies-dictation-app.git ~/charlies-dictation-app
+cd ~/charlies-dictation-app
 ollama pull qwen2.5:1.5b
 ./install.sh
 ```

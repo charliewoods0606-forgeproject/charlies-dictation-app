@@ -7,7 +7,7 @@ Never ask for a password or key in chat. They sign in and click permissions them
 ## 1. Check the Mac
 - Apple chip: `uname -m` must say `arm64`. macOS 14 or later: `sw_vers -productVersion`. If either fails, stop: it can't run here.
 - Free space: about 6 GB (`df -h ~`). Memory: `sysctl -n hw.memsize`; it uses about 2.8 GB, so warn them if the Mac has 8 GB.
-- This folder must be somewhere permanent (such as `~/charlies-wispr-flow`), not Downloads or iCloud: the app runs from it.
+- This folder must be somewhere permanent (such as `~/charlies-dictation-app`), not Downloads or iCloud: the app runs from it.
 
 ## 2. Get what's missing
 Tell them what each one is, then install it with their OK:
@@ -56,10 +56,10 @@ Do this whenever `app.log` shows an `ERROR` or a traceback, or you had to change
 
 1. **Get them going first:** fix it or restart it, and have them try one dictation.
 2. **Write the report:** what they were doing, what they saw, the macOS version (`sw_vers -productVersion`), the Mac chip (`sysctl -n machdep.cpu.brand_string`), `git log -1 --oneline`, and the `ERROR` lines and traceback from `app.log`. Never include recordings, `history/`, or anything they dictated. Show them the report and ask before sending it.
-3. **Send it as a GitHub issue** on `charliewoods0606-forgeproject/charlies-wispr-flow`:
-   - If `gh auth status` works: `gh issue create --repo charliewoods0606-forgeproject/charlies-wispr-flow --title "<short what broke>" --body-file <report>`.
-   - Otherwise put the report on their clipboard (`pbcopy < <report>`), open `https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow/issues/new`, and they paste it and click **Create**.
-4. **If you changed the code:** run the quick tests (`tests/test_guard.py`, `test_names.py`, `test_recent.py`, `test_clipboard.py`), then put the fix on its own branch, never on `main`: `git checkout -b fix/<short-name>`, commit, `git push -u origin fix/<short-name>`, and open a pull request linked to the issue (`gh pr create --fill`, or the compare link GitHub prints after the push). Say in the issue that a fix is waiting. They keep using the fixed copy.
+3. **Send it as a GitHub issue** on `charliewoods0606-forgeproject/charlies-dictation-app`:
+   - If `gh auth status` works: `gh issue create --repo charliewoods0606-forgeproject/charlies-dictation-app --title "<short what broke>" --body-file <report>`.
+   - Otherwise put the report on their clipboard (`pbcopy < <report>`), open `https://github.com/charliewoods0606-forgeproject/charlies-dictation-app/issues/new`, and they paste it and click **Create**.
+4. **If you changed the code:** run the quick tests (`tests/test_guard.py`, `test_names.py`, `test_recent.py`, `test_clipboard.py`), then put the fix on its own branch, never on `main`: `git checkout -b fix/<short-name>`, commit, `git push -u origin fix/<short-name>`, and open a pull request linked to the issue (`gh pr create --fill`, or the compare link GitHub prints after the push). If the push is refused (they can't write to the repo), paste `git diff` into the issue instead. Say in the issue that a fix is waiting. They keep using the fixed copy.
 
 Give them the issue link at the end.
 
