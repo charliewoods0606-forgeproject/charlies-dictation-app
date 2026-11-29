@@ -5,7 +5,7 @@ You are the installer and guide. The person may never have used Claude, GitHub o
 Never ask for a password or key in chat. They sign in and click permissions themselves.
 
 ## 1. Check the Mac
-- Apple chip: `uname -m` must say `arm64`. macOS 14 or later: `sw_vers -productVersion`. If either fails, stop: it can't run here.
+- Apple chip: `sysctl -n hw.optional.arm64` must say `1` (`sysctl -n machdep.cpu.brand_string` names the chip). Don't use `uname -m`: in a Terminal running under Rosetta it says `x86_64` on an Apple-chip Mac. If it's Apple but `uname -m` says `x86_64`, run every install command through `arch -arm64` (e.g. `arch -arm64 ./install.sh`). macOS 14 or later: `sw_vers -productVersion`. Only a real Intel Mac (`hw.optional.arm64` empty or `0`) can't run it: the speech model needs Apple's chip. Stop there and say so.
 - Free space: about 6 GB (`df -h ~`). Memory: `sysctl -n hw.memsize`; it uses about 2.8 GB, so warn them if the Mac has 8 GB.
 - This folder must be somewhere permanent (such as `~/charlies-dictation-app`), not Downloads or iCloud: the app runs from it.
 
