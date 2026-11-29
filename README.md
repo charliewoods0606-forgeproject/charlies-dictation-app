@@ -96,6 +96,7 @@ If it mishears a name, add it to [`dictation/names.json`](dictation/names.json),
 | Nothing happens on Fn | Also turn on Local Dictation under **Input Monitoring** |
 | ◌ in the menu bar | It's still warming up |
 | ⚠︎ in the menu bar | Click it: the first line says what to do |
+| Anything else, or it stopped working | Open this folder in Claude or Codex and say **"it's broken"**. It works out what's wrong, gets it going again, and sends Charlie a short report (never your recordings or anything you said). You check the report before it goes |
 
 To switch it off: `./uninstall.sh`
 

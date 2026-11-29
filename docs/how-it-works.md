@@ -47,7 +47,7 @@ The menu has:
 1. **Quit Wispr Flow** to use Fn (see Which key).
 2. In Terminal, run:
    ```bash
-   ~/Projects/_apps/local-dictation/install.sh
+   ~/Projects/tools/local-dictation/install.sh
    ```
 3. macOS will ask for two permissions. Both are in **System Settings › Privacy & Security**:
    - **Accessibility**: turn on **Local Dictation**. This lets it notice Fn and paste.
@@ -66,7 +66,7 @@ It starts by itself every time you log in.
 Choose **Quit Local Dictation** from the menu and open Wispr Flow. To stop it starting at login as well:
 
 ```bash
-~/Projects/_apps/local-dictation/uninstall.sh
+~/Projects/tools/local-dictation/uninstall.sh
 ```
 
 ## The blind test

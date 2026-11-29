@@ -8,7 +8,7 @@
 ## What exists, and what we take
 | What exists | What it does | Take / leave |
 |---|---|---|
-| `PinW/whisper-key-local` (`~/Projects/_library/chase-course-repos/`) | Mac + Windows, Python, menu bar, global hotkey, local Whisper, pastes at the cursor | **Take as the base**, used stock first. It has no tidy-up step: we add one |
+| `PinW/whisper-key-local` (`~/Projects/chase/repos/`) | Mac + Windows, Python, menu bar, global hotkey, local Whisper, pastes at the cursor | **Take as the base**, used stock first. It has no tidy-up step: we add one |
 | Chase's `whisperflow-local` (same folder) | Windows/NVIDIA clone: hotkey → faster-whisper → Ollama tidy-up → paste | **Take** his tidy-up prompt, "keep the model warm" setting and plan. Leave his code (CUDA, Windows) |
 | VoiceInk | Mac app, local speech + tidy-up | Leave: $25, or free only by building with Xcode (not installed; 18 GB free disk is too tight) |
 | Handy | Local speech to text | Leave: he tried it, "nowhere near as good"; tidy-up is experimental |

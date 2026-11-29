@@ -46,10 +46,25 @@ Wait for 🎙 in the menu bar. Ask them to open Notes, hold **Fn**, say a senten
 | ⚠︎ | Click it: the first line says what to do. Then read `app.log` |
 | Nothing in the menu bar | `launchctl print gui/$(id -u)/local.charlie.dictation`; run `./install.sh` again |
 
+| It stopped hearing them after sleep or headphones | It should reconnect by itself (`mic reconnected` in `app.log`). If not: `launchctl kickstart -k gui/$(id -u)/local.charlie.dictation`, and report it |
+| Slow for the first minute after a restart | Normal: it's warming up. Only report it if it's still slow after 5 dictations (`timings.csv`, `letgo_to_paste_ms`) |
+
 Don't read their recordings or dictated text to diagnose it unless they ask you to.
 
+### Tell Charlie (any fault in the app itself)
+Do this whenever `app.log` shows an `ERROR` or a traceback, or you had to change the app's code, even if you fixed it. Settings and permissions they hadn't turned on don't count.
+
+1. **Get them going first:** fix it or restart it, and have them try one dictation.
+2. **Write the report:** what they were doing, what they saw, the macOS version (`sw_vers -productVersion`), the Mac chip (`sysctl -n machdep.cpu.brand_string`), `git log -1 --oneline`, and the `ERROR` lines and traceback from `app.log`. Never include recordings, `history/`, or anything they dictated. Show them the report and ask before sending it.
+3. **Send it as a GitHub issue** on `charliewoods0606-forgeproject/charlies-wispr-flow`:
+   - If `gh auth status` works: `gh issue create --repo charliewoods0606-forgeproject/charlies-wispr-flow --title "<short what broke>" --body-file <report>`.
+   - Otherwise put the report on their clipboard (`pbcopy < <report>`), open `https://github.com/charliewoods0606-forgeproject/charlies-wispr-flow/issues/new`, and they paste it and click **Create**.
+4. **If you changed the code:** run the quick tests (`tests/test_guard.py`, `test_names.py`, `test_recent.py`, `test_clipboard.py`), then put the fix on its own branch, never on `main`: `git checkout -b fix/<short-name>`, commit, `git push -u origin fix/<short-name>`, and open a pull request linked to the issue (`gh pr create --fill`, or the compare link GitHub prints after the push). Say in the issue that a fix is waiting. They keep using the fixed copy.
+
+Give them the issue link at the end.
+
 ## Updating
-1. `git status`. Copy every file they've changed somewhere safe first (usually `dictation/names.json`: their words). If anything else is changed, ask before going on.
+1. If they're on a `fix/` branch (`git branch --show-current`), go back to `main` with `git checkout main`: Charlie's fix will come in with the update. `git status`. Copy every file they've changed somewhere safe first (usually `dictation/names.json`: their words). If anything else is changed, ask before going on.
 2. `git checkout dictation/names.json`, `git pull --ff-only` (stop if it fails), then add their words back on top of the new list.
 3. If `requirements.txt` changed: `uv pip install --python .venv/bin/python -r requirements.txt`.
 4. `./install.sh` (this restarts it). If `packaging/launcher.c` changed, macOS forgets the permissions, so do step 4 above again.

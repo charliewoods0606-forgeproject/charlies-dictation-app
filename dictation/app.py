@@ -449,10 +449,22 @@ class Dictation(rumps.App):
             self.stream.start()
             self.set_status(ICON_REC, "Listening (test)…")
             return
+        def open_mic():
+            s = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=480, latency="low",
+                               callback=lambda d, f, t, s_: self._audio_in(sess, d))
+            s.start()
+            return s
         try:
-            self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=480, latency="low",
-                                         callback=lambda d, f, t, s: self._audio_in(sess, d))
-            self.stream.start()
+            try:
+                self.stream = open_mic()
+            except sd.PortAudioError:
+                # the Mac's microphone changed since we started (sleep, headphones):
+                # PortAudio still holds the old list, so reload it and try once more
+                log.warning("mic wouldn't open; reloading the sound devices and trying again")
+                sd._terminate()
+                sd._initialize()
+                self.stream = open_mic()
+                log.info("mic reconnected: %s", sd.query_devices(kind="input")["name"])
         except Exception as e:
             log.exception("mic")
             self.recording = False
