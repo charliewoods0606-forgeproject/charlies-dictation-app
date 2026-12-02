@@ -28,7 +28,7 @@ from PyObjCTools import AppHelper
 
 from . import clipboard, tidy
 from .overlay import Overlay
-from .engine import Parakeet, Session, SR
+from .engine import Parakeet, Session, SR, frame_rms
 
 HOME = Path.home() / "Library/Application Support/LocalDictation"
 HIST = HOME / "history"
@@ -36,6 +36,9 @@ CONFIG = HOME / "config.json"
 LOG = HOME / "app.log"
 TIMES = HOME / "timings.csv"
 KEEP = 20
+# Loudest 30 ms of a recording below this = nothing was said (1 Dec: empty presses peaked at
+# 0.0015, the quietest real speech at 0.0044). Stops the speech model guessing "Yeah" or "Mm".
+SPEECH_LEVEL = 0.0025
 
 DEFAULTS = {
     "hotkey": "fn",              # "fn" or "right_option"
@@ -48,6 +51,7 @@ DEFAULTS = {
     "min_hold_s": 0.25,
     "restore_clipboard_after_s": 0.6,
     "keep_warm_every_s": 240,
+    "mic": "system",             # "system" (the Mac's choice) or "builtin" (the Mac's own mic, even with AirPods in)
 }
 
 FN_FLAG = Quartz.kCGEventFlagMaskSecondaryFn
@@ -66,6 +70,43 @@ ICON_WARM = "◌"
 ICON_PROBLEM = "⚠︎"
 
 log = logging.getLogger("dictation")
+
+# Stopwatch for one press of the talk key: stage -> time.monotonic(). Logged when the key is let go.
+SW = {}
+_last_press = [0.0]
+
+
+def _sw(stage):
+    SW.setdefault(stage, time.monotonic())
+
+
+def _key_time(event):
+    """When macOS saw the key go down, on the time.monotonic() clock (None if unclear)."""
+    try:
+        ts, now = Quartz.CGEventGetTimestamp(event), time.monotonic_ns()
+        for ns in (ts, ts * 125 // 3):       # nanoseconds, or Apple-silicon 24 MHz ticks
+            if 0 <= now - ns < 10_000_000_000:
+                return ns / 1e9
+    except Exception:
+        pass
+    return None
+
+
+def _sw_report(pill):
+    """One log line: how long each stage took after the key went down."""
+    try:
+        if "app" not in SW:
+            return
+        if pill is not None and getattr(pill, "drawn_at", None):
+            SW.setdefault("pill_drawn", pill.drawn_at)
+        t0 = SW.get("key") or SW["app"]
+        names = [("app", "key reached app"), ("pill", "pop-up shown"), ("pill_drawn", "pop-up drawn"),
+                 ("sound", "sound started"), ("mic_open", "mic open"), ("first_audio", "first audio"),
+                 ("real_sound", "real sound")]
+        parts = [f"{label} {1000 * (SW[k] - t0):.0f}" for k, label in names if k in SW]
+        log.info("press ms: %s (idle %.0f s before)", ", ".join(parts), SW.get("idle", 0))
+    except Exception:
+        log.exception("stopwatch")
 
 
 def load_config():
@@ -91,6 +132,19 @@ def recent_entry(wav):
             return f"{when}  {t[:60]}{'…' if len(t) > 60 else ''}", f.read_text().strip()
     secs = max(0, wav.stat().st_size - 44) / 2 / SR
     return f"{when}  ⚠︎ {secs:.0f} s, not turned into text: click to retry and copy", None
+
+
+def builtin_mic():
+    """Index of the Mac's own microphone, or None. AirPods take ~1 s to start hearing
+    (they switch to headset mode), which cuts off the first words; the Mac's mic takes ~0.15 s."""
+    try:
+        for i, d in enumerate(sd.query_devices()):
+            n = d["name"]
+            if d["max_input_channels"] > 0 and "Microphone" in n and ("MacBook" in n or "Built-in" in n or "iMac" in n):
+                return i
+    except Exception:
+        log.exception("finding the Mac's mic")
+    return None
 
 
 def copy_text(text):
@@ -119,6 +173,10 @@ class Dictation(rumps.App):
         self.overlay = Overlay(lambda: self.rms) if self.cfg["popup"] else None
         self.hotkey_ok = os.environ.get("LOCALDICTATION_NO_HOTKEY") == "1"
         self.jobs = queue.Queue()      # mic start/stop happen here, never in the key callback
+        # the start sound plays here: on AirPods it can take over a second to start, and it
+        # must never hold up the pop-up or the key listener
+        self.sounds = queue.Queue()
+        threading.Thread(target=self._sound_loop, daemon=True).start()
         threading.Thread(target=self._job_loop, daemon=True).start()
         self.status_item = rumps.MenuItem("Starting…")
         self.retry_item = rumps.MenuItem("Retry last recording", callback=self.on_retry)
@@ -128,10 +186,12 @@ class Dictation(rumps.App):
         self.tidy_item = rumps.MenuItem("Tidy-up", callback=self.on_toggle_tidy)
         self.sound_item = rumps.MenuItem("Start sound", callback=self.on_toggle_sound)
         self.sound_item.state = int(self.cfg["sound"])
+        self.mic_item = rumps.MenuItem("Use the Mac's own mic (not AirPods)", callback=self.on_toggle_mic)
+        self.mic_item.state = int(self.cfg["mic"] == "builtin")
         self.tidy_item.state = int(self.cfg["tidy_on"])
         self.menu = [
             self.status_item, None,
-            self.recent_item, self.paste_last_item, self.retry_item, self.tidy_item, self.sound_item, None,
+            self.recent_item, self.paste_last_item, self.retry_item, self.tidy_item, self.sound_item, self.mic_item, None,
             rumps.MenuItem("Open recordings folder", callback=lambda _: subprocess.run(["open", str(HIST)])),
             rumps.MenuItem("Quit Local Dictation", callback=self.on_quit),
         ]
@@ -355,6 +415,13 @@ class Dictation(rumps.App):
                 hold = self.hold_id
                 self._later(MAX_HANDS_FREE_S, lambda: self._hands_free_limit(hold))
             else:
+                SW.clear()
+                SW["app"] = time.monotonic()
+                k = _key_time(event)
+                if k is not None and k <= SW["app"]:
+                    SW["key"] = k
+                SW["idle"] = SW["app"] - _last_press[0] if _last_press[0] else 0
+                _last_press[0] = SW["app"]
                 self._press()
         elif not down and self.key_down:
             if self.skip_up:                     # the other half of a hidden tap
@@ -371,11 +438,21 @@ class Dictation(rumps.App):
             try:                   # looks only: never let it stop a dictation
                 if self.overlay:
                     self.overlay.show()
+                    _sw("pill")
                 if self.cfg["sound"] and self.snd:
-                    self.snd.stop(); self.snd.play()
+                    self.sounds.put(1)
             except Exception:
                 log.exception("popup")
         self.jobs.put(self._start)
+
+    def _sound_loop(self):
+        while True:
+            self.sounds.get()
+            try:
+                self.snd.stop(); self.snd.play()
+                _sw("sound")
+            except Exception:
+                log.exception("start sound")
 
     def _release(self, t, held, other):
         self.jobs.put(lambda: self._stop(t, held, other))
@@ -422,6 +499,9 @@ class Dictation(rumps.App):
     def _audio_in(self, sess, d):
         x = d[:, 0].copy()
         first = not len(sess.buf)
+        _sw("first_audio")
+        if "real_sound" not in SW and np.abs(x).max() > 0:
+            _sw("real_sound")
         sess.feed(x)
         self.rms = float(np.sqrt(np.mean(x * x)))
         if first:
@@ -450,7 +530,8 @@ class Dictation(rumps.App):
             self.set_status(ICON_REC, "Listening (test)…")
             return
         def open_mic():
-            s = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=480, latency="low",
+            dev = builtin_mic() if self.cfg["mic"] == "builtin" else None
+            s = sd.InputStream(device=dev, samplerate=SR, channels=1, dtype="float32", blocksize=480, latency="low",
                                callback=lambda d, f, t, s_: self._audio_in(sess, d))
             s.start()
             return s
@@ -471,11 +552,13 @@ class Dictation(rumps.App):
             self._pill("hide", sess.hold)
             self.set_status(ICON_PROBLEM, f"Microphone problem: {e}"[:80])
             return
+        _sw("mic_open")
         self.set_status(ICON_REC, f"Listening… let go of {self.key_name} to paste")
         if self.cfg["tidy_on"]:
             threading.Thread(target=tidy.warm, args=(self.cfg["tidy_model"], 5), daemon=True).start()
 
     def _stop(self, release_t=None, held=99.0, other_key=False):
+        _sw_report(self.overlay)
         if not self.recording:      # models weren't ready, or the mic failed
             log.warning("key released but nothing was recording (held %.1f s, ready=%s)", held, self.ready)
             self._pill("hide")
@@ -496,6 +579,13 @@ class Dictation(rumps.App):
         stop_ms = (time.time() - release_t) * 1000
         if len(sess.audio) < SR // 5:      # nothing recorded (e.g. mic permission box)
             log.warning("no sound recorded (held %.1f s)", held)
+            sess.closed = True
+            self._pill("hide", sess.hold)
+            self._idle_status()
+            return
+        loudest = float(frame_rms(sess.audio).max(initial=0))
+        if loudest < SPEECH_LEVEL:
+            log.info("nothing said (loudest %.4f, held %.1f s): nothing pasted", loudest, held)
             sess.closed = True
             self._pill("hide", sess.hold)
             self._idle_status()
@@ -640,6 +730,11 @@ class Dictation(rumps.App):
     def on_toggle_sound(self, item):
         self.cfg["sound"] = not self.cfg["sound"]
         item.state = int(self.cfg["sound"])
+        CONFIG.write_text(json.dumps(self.cfg, indent=2))
+
+    def on_toggle_mic(self, item):
+        self.cfg["mic"] = "system" if self.cfg["mic"] == "builtin" else "builtin"
+        item.state = int(self.cfg["mic"] == "builtin")
         CONFIG.write_text(json.dumps(self.cfg, indent=2))
 
     def on_toggle_tidy(self, item):

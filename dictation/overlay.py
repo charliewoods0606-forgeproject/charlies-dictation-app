@@ -27,6 +27,9 @@ class PillView(NSView):
         return False
 
     def drawRect_(self, _):
+        owner = getattr(self, "owner", None)
+        if owner is not None and owner.drawn_at is None:
+            owner.drawn_at = time.monotonic()   # stopwatch: when the pill was really drawn
         pill = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(NSMakeRect(1, 1, W - 2, H - 2), H / 2 - 1, H / 2 - 1)
         NSColor.colorWithWhite_alpha_(0.07, 0.94).set(); pill.fill()
         NSColor.colorWithWhite_alpha_(1, 0.16).set(); pill.setLineWidth_(1); pill.stroke()
@@ -49,6 +52,7 @@ class Overlay:
 
     def __init__(self, level=lambda: 0.0):
         self.level, self.timer, self.smooth = level, None, 0.0
+        self.drawn_at = None
         self.panel = NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
             NSMakeRect(0, 0, W, H), NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel,
             NSBackingStoreBuffered, False)
@@ -59,12 +63,14 @@ class Overlay:
                                  | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorStationary)
         self.view = PillView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
         p.setContentView_(self.view)
+        self.view.owner = self
 
     def show(self):
         m = NSEvent.mouseLocation()
         scr = next((s for s in NSScreen.screens() if NSPointInRect(m, s.frame())), NSScreen.mainScreen())
         f = scr.visibleFrame()
         self.panel.setFrameOrigin_((f.origin.x + (f.size.width - W) / 2, f.origin.y + 14))
+        self.drawn_at = None
         self.view.locked = False
         self.view.mode, self.view.levels, self.smooth = "open", [0.0] * BARS, 0.0
         self.panel.orderFrontRegardless()
